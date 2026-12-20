@@ -197,6 +197,13 @@
         rf.clueHint ||
         rf.modeLabel ||
         "left→right, top→bottom";
+      let centerNote = "center skipped";
+      if (rf.usesCenter) {
+        const startsAtCenter =
+          rf.start === 4 ||
+          (rf.slots && rf.slots.length && rf.slots[0] === 4);
+        centerNote = startsAtCenter ? "start at center" : "include center";
+      }
       lines.push(
         " • " +
           rf.color +
@@ -204,8 +211,8 @@
           hint +
           " (" +
           rf.word.length +
-          " letters; center " +
-          (rf.usesCenter ? "INCLUDED or START" : "SKIPPED") +
+          " letters; " +
+          centerNote +
           ")"
       );
     });

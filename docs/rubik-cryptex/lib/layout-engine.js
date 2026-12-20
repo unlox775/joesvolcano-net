@@ -232,6 +232,25 @@
     return out;
   }
 
+  function ordinal(n) {
+    const mod100 = n % 100;
+    if (mod100 >= 11 && mod100 <= 13) return n + "th";
+    switch (n % 10) {
+      case 1:
+        return n + "st";
+      case 2:
+        return n + "nd";
+      case 3:
+        return n + "rd";
+      default:
+        return n + "th";
+    }
+  }
+
+  /** Keep the face diagram on one line in plain-text errors (nbsp). */
+  const CENTER_START_DIAGRAM =
+    "_\u00A0_\u00A0_\u00A0/\u00A0_\u00A01\u00A02\u00A0/\u00A03\u00A04\u00A05…";
+
   /**
    * Explain why the most natural candidate window fails (for clear errors).
    * Prefers include-center starting at center when the word starts with that face's center.
@@ -250,35 +269,60 @@
       return '"' + word + '" is too long for a face reading window.';
     }
 
+    const squareNames = [
+      "top-left",
+      "top-middle",
+      "top-right",
+      "mid-left",
+      "center",
+      "mid-right",
+      "bottom-left",
+      "bottom-middle",
+      "bottom-right",
+    ];
+
     const mismatches = [];
     for (let si = 0; si < word.length; si++) {
       const letter = word[si];
       const local = preferred.slots[si];
       const homePos = Cube.homeCubieAtFacelet(face, local);
       const cubie = Cube.letterToCubie[letter];
+      const square = squareNames[local];
+      const kind =
+        local === 4 ? "center" : local % 2 === 0 ? "corner" : "edge";
+
       if (cubie.type === "center") {
         if (letter !== faceCenter || homePos.type !== "center") {
           mismatches.push(
-            letter +
-              " is the " +
+            "the " +
+              ordinal(si + 1) +
+              " letter, " +
+              letter +
+              ", is the " +
               Cube.FACE_COLORS[centerFaceOf(letter) || face].name +
-              " center, but reading slot " +
-              (si + 1) +
-              " is " +
-              Cube.faceletRole(local)
+              " center, but it lands on the " +
+              square +
+              " square, which is a " +
+              kind
           );
         }
         continue;
       }
       if (homePos.type === "center" || cubie.type !== homePos.type) {
         mismatches.push(
-          letter +
+          "the " +
+            ordinal(si + 1) +
+            " letter, " +
+            letter +
+            ", lands on the " +
+            square +
+            " square, which is a " +
+            kind +
+            " (but " +
+            letter +
             " is an " +
             cubie.type +
-            " cubie, but slot " +
-            (si + 1) +
-            " after a strict left→right / top→bottom read is a " +
-            Cube.faceletRole(local)
+            " cubie)"
         );
       }
     }
@@ -286,7 +330,9 @@
     const modeBit =
       preferred.id === "include-center"
         ? preferred.start === 4
-          ? "including the center and starting at the center (_ _ _ / _ 1 2 / 3 4 5…)"
+          ? "including the center and starting at the center (" +
+            CENTER_START_DIAGRAM +
+            ")"
           : "including the center"
         : "skipping the center";
 
@@ -302,6 +348,13 @@
       );
     }
 
+    const mismatchText = mismatches
+      .map(function (m, i) {
+        if (i === 0) return m.charAt(0).toUpperCase() + m.slice(1);
+        return m;
+      })
+      .join(" ");
+
     return (
       '"' +
       word +
@@ -310,7 +363,7 @@
       " face in strict left→right / top→bottom order (" +
       modeBit +
       "). " +
-      mismatches.join(" ") +
+      mismatchText +
       "."
     );
   }
@@ -818,7 +871,7 @@
       "Words read strictly left→right, top→bottom from any starting square (not only top-left). The solver prefers top-left when it fits."
     );
     hints.push(
-      "The center sticker may be skipped or included in that same reading order (starting at the center is just the contiguous window mid-left→… through bottom-right). At most one center letter per word (J,Q,V,X,Z,K)."
+      "The center sticker may be skipped or included in that same reading order (starting at the center is just the contiguous window center → mid-right → bottom-left → bottom-middle → bottom-right). At most one center letter per word (J,Q,V,X,Z,K)."
     );
     hints.push(
       "Edge letters (A,D,E,G,H,I,L,M,N,R,S,Y) only fit edge slots; corner letters (B,C,F,O,P,T,U,W) only fit corner slots."

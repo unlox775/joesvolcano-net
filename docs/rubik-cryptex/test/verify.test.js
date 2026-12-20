@@ -147,9 +147,11 @@ console.log("\n6) Center-letter words + strict L→R/T→B (no jump-back)");
   const zebra = Layout.findLayout(["ZEBRA"]);
   assert.strictEqual(zebra.ok, false);
   assert.match(zebra.error, /ZEBRA/i);
+  assert.match(zebra.error, /5th letter,\s*A/i);
+  assert.match(zebra.error, /bottom-right square/i);
+  assert.match(zebra.error, /corner/i);
   assert.match(zebra.error, /edge cubie/i);
-  assert.match(zebra.error, /corner|A/i);
-  ok("ZEBRA rejected with clear edge-vs-corner explanation");
+  ok("ZEBRA rejected with clear 5th-letter / bottom-right wording");
 
   // Valid center-start words on include-center window [4,5,6,7,8]:
   // Center, Edge, Corner, Edge, Corner
