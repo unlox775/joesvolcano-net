@@ -19,13 +19,21 @@
     stepLabel: document.getElementById("step-label"),
     preview: document.getElementById("preview-faces"),
     clueText: document.getElementById("clue-text"),
+    stickerMap: document.getElementById("sticker-map"),
+    stickerMapText: document.getElementById("sticker-map-text"),
     btnPrev: document.getElementById("btn-prev"),
     btnNext: document.getElementById("btn-next"),
     btnPlay: document.getElementById("btn-play"),
     btnCopy: document.getElementById("btn-copy"),
     btnPrint: document.getElementById("btn-print"),
     solverBadge: document.getElementById("solver-badge"),
+    netMode: document.getElementById("net-mode"),
+    netBadge: document.getElementById("net-badge"),
+    letterRoles: document.getElementById("letter-roles"),
+    orientation: document.getElementById("orientation-pills"),
   };
+
+  let usedLetters = {};
 
   let worker = null;
   let solverReady = false;
@@ -54,6 +62,115 @@
       .replace(/"/g, "&quot;");
   }
 
+  function currentNetMode() {
+    return (els.netMode && els.netMode.value) || "auto";
+  }
+
+  function solvedStickerMapText() {
+    const faces = ["U", "L", "F", "R", "B", "D"];
+    const lines = [];
+    faces.forEach(function (face) {
+      const letters = Cube.solvedFaceLetters(face);
+      const color = Cube.FACE_COLORS[face];
+      lines.push(color.name + " (" + face + ")");
+      for (let r = 0; r < 3; r++) {
+        lines.push(
+          "  " + letters[r * 3] + " " + letters[r * 3 + 1] + " " + letters[r * 3 + 2]
+        );
+      }
+    });
+    const lab = Cube.getLabeling();
+    lines.push(
+      "Centers U" +
+        lab.centers.U +
+        " R" +
+        lab.centers.R +
+        " F" +
+        lab.centers.F +
+        " D" +
+        lab.centers.D +
+        " L" +
+        lab.centers.L +
+        " B" +
+        lab.centers.B
+    );
+    lines.push("Corners " + lab.corners.join(" "));
+    lines.push("Edges   " + lab.edges.join(" "));
+    return lines.join("\n");
+  }
+
+  function showSolvedLabeling(layout) {
+    if (layout && layout.labeling) Cube.applyLabeling(layout.labeling);
+    usedLetters = (layout && layout.usedLetters) || {};
+    refreshLabelingChrome(layout && layout.netKind);
+    renderNet(Cube.identityState());
+    if (els.stickerMap) {
+      const custom = layout && layout.netKind === "custom";
+      els.stickerMap.hidden = !custom;
+      if (custom && els.stickerMapText) {
+        els.stickerMapText.textContent = solvedStickerMapText();
+      }
+    }
+  }
+
+  function resetNetChrome() {
+    Cube.resetLabeling();
+    usedLetters = {};
+    refreshLabelingChrome("default");
+    renderNet(Cube.identityState());
+    if (els.stickerMap) els.stickerMap.hidden = true;
+  }
+
+  function hideSolution() {
+    stopPlay();
+    currentMoves = [];
+    currentAssignments = [];
+    stepIndex = 0;
+    if (els.solution) els.solution.classList.remove("visible");
+  }
+
+  function refreshLabelingChrome(netKind) {
+    const lab = Cube.getLabeling();
+    if (els.orientation) {
+      const order = ["U", "F", "R", "B", "L", "D"];
+      els.orientation.innerHTML = order
+        .map(function (f) {
+          const c = Cube.FACE_COLORS[f];
+          return (
+            '<span class="pill"><span class="swatch" style="background:' +
+            c.hex +
+            '"></span> ' +
+            f +
+            " " +
+            c.name +
+            " · " +
+            lab.centers[f] +
+            "</span>"
+          );
+        })
+        .join("");
+    }
+    if (els.letterRoles) {
+      els.letterRoles.innerHTML =
+        "<strong>Corners</strong> <code>" +
+        lab.corners.join(" ") +
+        "</code> · <strong>Edges</strong> <code>" +
+        lab.edges.join(" ") +
+        "</code> · <strong>Centers</strong> <code>" +
+        Cube.FACES.map(function (f) {
+          return lab.centers[f];
+        }).join("") +
+        "</code> (fixed to a face; at most one per word)";
+    }
+    if (els.netBadge) {
+      const custom = netKind === "custom" || !Cube.isDefaultLabeling();
+      els.netBadge.textContent = custom
+        ? "Custom Rearranged A–Z Net"
+        : "Default A–Z Net";
+      els.netBadge.className = "net-badge" + (custom ? " custom" : "");
+    }
+  }
+
   function renderNet(state) {
     const faces = ["U", "L", "F", "R", "B", "D"];
     els.net.innerHTML = "";
@@ -69,6 +186,7 @@
         cell.className = "sticker";
         if (i === 4) cell.classList.add("center-slot");
         if (Cube.WORD_SLOTS.indexOf(i) >= 0) cell.classList.add("word-slot");
+        if (usedLetters[letters[i]]) cell.classList.add("used-letter");
         cell.textContent = letters[i];
         cell.style.background = color.hex;
         cell.style.color = color.text;
@@ -185,8 +303,43 @@
     const lines = [];
     lines.push("RUBIK'S CRYPTEX CLUE");
     lines.push("────────────────────");
-    lines.push("Start: White center on top, Orange center in front.");
+    const lab = layout.labeling || Cube.getLabeling();
+    lines.push(
+      "Sticker net: " +
+        (layout.netKind === "custom"
+          ? "CUSTOM rearranged A–Z net (print the map below)"
+          : "DEFAULT A–Z net")
+    );
+    lines.push(
+      "Start: White center (" +
+        lab.centers.U +
+        ") on top, Orange center (" +
+        lab.centers.F +
+        ") in front."
+    );
     lines.push("(Cube labeled A–Z per the cryptex net.)");
+    if (layout.netKind === "custom") {
+      lines.push("");
+      lines.push("Custom A–Z sticker map (solved):");
+      lines.push(
+        " Centers  U" +
+          lab.centers.U +
+          " R" +
+          lab.centers.R +
+          " F" +
+          lab.centers.F +
+          " D" +
+          lab.centers.D +
+          " L" +
+          lab.centers.L +
+          " B" +
+          lab.centers.B
+      );
+      lines.push(" Corners  " + lab.corners.join(" "));
+      lines.push(" Edges    " + lab.edges.join(" "));
+      lines.push("");
+      lines.push(solvedStickerMapText());
+    }
     lines.push("");
     lines.push("Moves:");
     lines.push(sol.algorithm || "(none)");
@@ -227,6 +380,7 @@
   function showResult(result) {
     if (!result.ok) {
       els.solution.classList.remove("visible");
+      resetNetChrome();
       let body = "<p>" + escapeHtml(result.error || "Could not generate.") + "</p>";
       if (result.hints && result.hints.length) {
         body +=
@@ -244,6 +398,7 @@
 
     const layout = result.layout;
     const sol = result.solution;
+    showSolvedLabeling(layout);
     currentMoves = sol.moves.slice();
     currentAssignments = layout.assignments.slice();
     stepIndex = 0;
@@ -271,7 +426,11 @@
     });
 
     let body =
-      "<p>Placed on <strong>" +
+      "<p><strong>" +
+      (layout.netKind === "custom"
+        ? "Custom Rearranged A–Z Net"
+        : "Default A–Z Net") +
+      "</strong>. Placed on <strong>" +
       escapeHtml(layout.faceNames.join(", ")) +
       "</strong>. Solver: " +
       escapeHtml(sol.method) +
@@ -302,19 +461,26 @@
   }
 
   function instantValidate() {
+    hideSolution();
     const words = collectWords().map(Layout.normalizeWord).filter(Boolean);
     if (!words.length) {
+      resetNetChrome();
       setStatus("", "Waiting for words", "<p>Type 1–3 words above, then Generate.</p>");
       return;
     }
-    const v = Layout.validateWords(words);
+    const mode = currentNetMode();
+    const v = Layout.validateWords(words, {
+      ignoreDefaultCenters: mode !== "default",
+    });
     if (!v.ok) {
+      resetNetChrome();
       setStatus("err", "Check your words", "<p>" + escapeHtml(v.error) + "</p>");
       return;
     }
     // Quick layout check (sync, no solve)
-    const found = Layout.findLayout(words);
+    const found = Layout.findLayout(words, { netMode: mode });
     if (!found.ok) {
+      resetNetChrome();
       let body = "<p>" + escapeHtml(found.error) + "</p>";
       if (found.hints) {
         body +=
@@ -329,12 +495,17 @@
       setStatus("err", "Impossible arrangement", body);
       return;
     }
+    showSolvedLabeling(found.layout);
     setStatus(
       "ok",
       "Looks feasible",
       "<p>Can place on <strong>" +
         escapeHtml(found.layout.faceNames.join(", ")) +
-        "</strong>. Hit Generate for a move sequence.</p>"
+        "</strong> using the <strong>" +
+        (found.layout.netKind === "custom"
+          ? "custom rearranged"
+          : "default") +
+        " A–Z net</strong>. Hit Generate for a move sequence.</p>"
     );
   }
 
@@ -363,6 +534,7 @@
       requestId: id,
       words: normalized,
       maxBfsDepth: 8,
+      netMode: currentNetMode(),
     });
   }
 
@@ -432,6 +604,7 @@
         const result = Solver.generate(words, Layout, {
           maxBfsDepth: 8,
           Cube: window.Cube,
+          netMode: currentNetMode(),
         });
         els.generate.disabled = false;
         els.generate.textContent = "Generate clue";
@@ -507,8 +680,16 @@
     window.print();
   });
 
+  if (els.netMode) {
+    els.netMode.addEventListener("change", function () {
+      hideSolution();
+      resetNetChrome();
+      instantValidate();
+    });
+  }
+
   // Initial net (solved A–Z labeling). After a solve, the net follows the scrubber.
-  renderNet(Cube.identityState());
+  resetNetChrome();
   setStatus("", "Waiting for words", "<p>Type 1–3 words above, then Generate.</p>");
   initWorker();
 })();

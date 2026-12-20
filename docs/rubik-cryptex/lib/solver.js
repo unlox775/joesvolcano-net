@@ -117,6 +117,9 @@
    */
   function solveLayout(layout, options) {
     options = options || {};
+    if (layout && layout.labeling) {
+      Cube.applyLabeling(layout.labeling);
+    }
     const assignments = layout.assignments;
     const maxBfs = options.maxBfsDepth != null ? options.maxBfsDepth : 7;
 
@@ -193,7 +196,10 @@
    * Generate + solve pipeline for raw words.
    */
   function generate(rawWords, Layout, options) {
-    const found = Layout.findLayout(rawWords);
+    options = options || {};
+    const found = Layout.findLayout(rawWords, {
+      netMode: options.netMode || "default",
+    });
     if (!found.ok) {
       return {
         ok: false,
@@ -203,6 +209,9 @@
         hints: found.hints,
         words: found.words,
       };
+    }
+    if (found.layout && found.layout.labeling) {
+      Cube.applyLabeling(found.layout.labeling);
     }
     const solved = solveLayout(found.layout, options);
     if (!solved.ok) {
