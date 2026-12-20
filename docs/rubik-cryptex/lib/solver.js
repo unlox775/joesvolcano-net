@@ -99,10 +99,13 @@
     const ok = matchesAssignments(state, assignments);
     const faces = {};
     assignments.forEach(function (a) {
+      const slots = a.slots || Cube.WORD_SLOTS.slice(0, a.word.length);
       faces[a.face] = {
         expected: a.word,
-        actual: Cube.readFaceWord(state, a.face, a.word.length),
+        actual: Cube.readFaceWord(state, a.face, slots),
         full: Cube.faceLetters(state, a.face),
+        mode: a.mode || "skip-center",
+        clueHint: a.clueHint || "",
       };
     });
     return { ok: ok, faces: faces, state: state };
@@ -176,6 +179,11 @@
           face: a.face,
           color: Cube.FACE_COLORS[a.face].name,
           word: a.word,
+          mode: a.mode,
+          modeLabel: a.modeLabel,
+          clueHint: a.clueHint,
+          usesCenter: a.usesCenter,
+          slots: a.slots,
         };
       }),
     };

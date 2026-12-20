@@ -149,9 +149,110 @@
   setEdgeFacelets(10, [B0 + 5, L0 + 3]); // BL
   setEdgeFacelets(11, [B0 + 3, R0 + 5]); // BR
 
-  /** Word reading slots on a face: L→R, T→B, skipping the fixed center. */
+  /** Legacy default: L→R, T→B, skipping the fixed center (start at top-left). */
   const WORD_SLOTS = [0, 1, 2, 3, 5, 6, 7, 8];
-  const MAX_WORD_LEN = WORD_SLOTS.length;
+  /** Full face row-major including center. */
+  const FULL_SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  const MAX_WORD_LEN = 9;
+
+  /**
+   * Reading plans: a word occupies a consecutive window on a face.
+   * - skip-center: 8 outer stickers, L→R T→B (may start mid-face)
+   * - include-center: all 9 stickers, L→R T→B (may start mid-face)
+   * - center-first: center sticker, then a consecutive outer window
+   * Preference: lower `rank` is cleaner / tried first.
+   */
+  function enumerateReadingPlans(wordLen) {
+    const plans = [];
+    if (wordLen < 1 || wordLen > MAX_WORD_LEN) return plans;
+
+    // skip-center windows (prefer start=0)
+    for (let start = 0; start + wordLen <= WORD_SLOTS.length; start++) {
+      plans.push({
+        id: "skip-center",
+        start: start,
+        slots: WORD_SLOTS.slice(start, start + wordLen),
+        usesCenter: false,
+        rank: start === 0 ? 0 : 10 + start,
+        clueHint:
+          start === 0
+            ? "left→right, top→bottom, skip center, start at top-left"
+            : "left→right, top→bottom, skip center, start at square #" +
+              (start + 1) +
+              " of the 8 outer stickers",
+        shortLabel:
+          start === 0
+            ? "skip center · start top-left"
+            : "skip center · start outer #" + (start + 1),
+      });
+    }
+
+    // include-center windows (prefer start=0)
+    for (let start = 0; start + wordLen <= FULL_SLOTS.length; start++) {
+      plans.push({
+        id: "include-center",
+        start: start,
+        slots: FULL_SLOTS.slice(start, start + wordLen),
+        usesCenter: true,
+        rank: start === 0 ? 1 : 20 + start,
+        clueHint:
+          start === 0
+            ? "left→right, top→bottom, INCLUDE center, start at top-left"
+            : "left→right, top→bottom, INCLUDE center, start at square #" +
+              (start + 1) +
+              " of the 9-sticker grid",
+        shortLabel:
+          start === 0
+            ? "include center · start top-left"
+            : "include center · start #" + (start + 1),
+      });
+    }
+
+    // center-first: center + consecutive outer window (prefer outerStart=0)
+    if (wordLen >= 1) {
+      const outerLen = wordLen - 1;
+      if (outerLen === 0) {
+        plans.push({
+          id: "center-first",
+          start: 0,
+          outerStart: 0,
+          slots: [4],
+          usesCenter: true,
+          rank: 5,
+          clueHint: "read the center sticker only",
+          shortLabel: "center only",
+        });
+      } else if (outerLen <= WORD_SLOTS.length) {
+        for (let outerStart = 0; outerStart + outerLen <= WORD_SLOTS.length; outerStart++) {
+          const slots = [4].concat(
+            WORD_SLOTS.slice(outerStart, outerStart + outerLen)
+          );
+          plans.push({
+            id: "center-first",
+            start: 0,
+            outerStart: outerStart,
+            slots: slots,
+            usesCenter: true,
+            rank: 30 + outerStart,
+            clueHint:
+              outerStart === 0
+                ? "START at center, then outer stickers L→R T→B from top-left"
+                : "START at center, then outer stickers L→R T→B from outer square #" +
+                  (outerStart + 1),
+            shortLabel:
+              outerStart === 0
+                ? "start at center · then top-left"
+                : "start at center · then outer #" + (outerStart + 1),
+          });
+        }
+      }
+    }
+
+    plans.sort(function (a, b) {
+      return a.rank - b.rank;
+    });
+    return plans;
+  }
 
   function faceFacelet(face, localIndex) {
     return FACE_INDEX[face] * 9 + localIndex;
@@ -395,36 +496,62 @@
     return out;
   }
 
-  /** Read word slots (skip center). Length = how many slots to read, or 8. */
-  function readFaceWord(state, face, length) {
-    const len = length == null ? MAX_WORD_LEN : length;
+  /** Read letters along a slot list (or legacy skip-center from TL). */
+  function readFaceWord(state, face, lengthOrSlots) {
+    let slots;
+    if (Array.isArray(lengthOrSlots)) {
+      slots = lengthOrSlots;
+    } else {
+      const len = lengthOrSlots == null ? WORD_SLOTS.length : lengthOrSlots;
+      slots = WORD_SLOTS.slice(0, len);
+    }
     let s = "";
-    for (let i = 0; i < len; i++) {
-      s += letterAtFacelet(state, face, WORD_SLOTS[i]);
+    for (let i = 0; i < slots.length; i++) {
+      s += letterAtFacelet(state, face, slots[i]);
     }
     return s;
   }
 
   /**
-   * Does the face spell `word` in the cryptex reading order?
-   * Extra slots beyond word.length are unrestricted.
+   * Does the face spell `word` along the given slots (or assignment.slots)?
+   * assignment may be {face, word, slots} or legacy {face, word} (skip-center TL).
    */
-  function faceSpellsWord(state, face, word) {
-    const w = String(word).toUpperCase();
+  function faceSpellsWord(state, faceOrAssignment, word, slots) {
+    let face;
+    let w;
+    let slotList;
+    if (faceOrAssignment && typeof faceOrAssignment === "object" && faceOrAssignment.face) {
+      face = faceOrAssignment.face;
+      w = String(faceOrAssignment.word || word || "").toUpperCase();
+      slotList = faceOrAssignment.slots;
+    } else {
+      face = faceOrAssignment;
+      w = String(word).toUpperCase();
+      slotList = slots;
+    }
+    if (!slotList || !slotList.length) {
+      slotList = WORD_SLOTS.slice(0, w.length);
+    }
+    if (slotList.length < w.length) return false;
     for (let i = 0; i < w.length; i++) {
-      if (letterAtFacelet(state, face, WORD_SLOTS[i]) !== w[i]) return false;
+      if (letterAtFacelet(state, face, slotList[i]) !== w[i]) return false;
     }
     return true;
   }
 
   function facesSpellWords(state, assignments) {
-    // assignments: [{face, word}, ...]
     for (let i = 0; i < assignments.length; i++) {
-      if (!faceSpellsWord(state, assignments[i].face, assignments[i].word)) {
-        return false;
-      }
+      if (!faceSpellsWord(state, assignments[i])) return false;
     }
     return true;
+  }
+
+  function faceForCenterLetter(letter) {
+    for (let i = 0; i < FACES.length; i++) {
+      const f = FACES[i];
+      if (CENTER_LETTERS[f] === letter) return f;
+    }
+    return null;
   }
 
   /** Permutation parity of an array (0 even, 1 odd). */
@@ -463,6 +590,7 @@
         return { position: name, letter: CORNER_LETTERS[i] };
       }),
       wordSlots: WORD_SLOTS.slice(),
+      fullSlots: FULL_SLOTS.slice(),
       maxWordLen: MAX_WORD_LEN,
       startingOrientation:
         "Hold the cube with White (J) on top and Orange (V) in front.",
@@ -480,7 +608,9 @@
     EDGE_LETTERS,
     letterToCubie,
     WORD_SLOTS,
+    FULL_SLOTS,
     MAX_WORD_LEN,
+    enumerateReadingPlans,
     BASIC_MOVES,
     faceFacelet,
     homeCubieAtFacelet,
@@ -500,6 +630,7 @@
     readFaceWord,
     faceSpellsWord,
     facesSpellWords,
+    faceForCenterLetter,
     permParity,
     positionKey,
     labelingGuide,
