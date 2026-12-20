@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rubik’s Cryptex Clue Generator · joesvolcano.net</title>
+    <meta
+      name="description"
+      content="Client-side Rubik’s cube cryptex clue generator: label A–Z, place words on faces, get a verified move sequence."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Mono:wght@500;700&family=Source+Sans+3:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <a class="site-link" href="/">← joesvolcano.net</a>
+
+      <header class="hero">
+        <h1 class="hero-brand">Rubik’s <span>Cryptex</span></h1>
+        <p>
+          Build treasure-hunt clues on a lettered 3×3 cube. Enter up to three
+          words; this page checks cube physics, places shared letters on shared
+          edges/corners, and solves a verified move sequence — entirely in your
+          browser.
+        </p>
+      </header>
+
+      <div class="grid">
+        <section class="panel">
+          <h2>Cube net <span style="font-weight:500;font-size:0.85em;color:#5a6a60">(tracks player after solve)</span></h2>
+          <p class="lede">
+            Hold <strong>White (J) on top</strong>, <strong>Orange (V) in
+            front</strong>. Each of the 26 cubies has one letter on every
+            visible sticker. Centers never move; words read on the
+            <em>eight</em> edge/corner slots (skip the center). Before you
+            generate a clue, this net shows the solved A–Z sticker layout.
+          </p>
+
+          <div class="orientation">
+            <span class="pill"
+              ><span class="swatch" style="background: #f5f5f5"></span> U White
+              · J</span
+            >
+            <span class="pill"
+              ><span class="swatch" style="background: #f0862a"></span> F Orange
+              · V</span
+            >
+            <span class="pill"
+              ><span class="swatch" style="background: #2e8b57"></span> R Green
+              · Q</span
+            >
+            <span class="pill"
+              ><span class="swatch" style="background: #d94040"></span> B Red ·
+              K</span
+            >
+            <span class="pill"
+              ><span class="swatch" style="background: #2f6fed"></span> L Blue ·
+              Z</span
+            >
+            <span class="pill"
+              ><span class="swatch" style="background: #f5d76e"></span> D Yellow
+              · X</span
+            >
+          </div>
+
+          <div class="net-wrap">
+            <div class="cube-net" id="cube-net" aria-label="Cube net with A–Z labels"></div>
+          </div>
+
+          <div class="legend">
+            <div>
+              <strong>Reading order</strong> on a face (skip center):
+              <code>1 2 3</code> / <code>4 · 5</code> /
+              <code>6 7 8</code> — left→right, top→bottom. Shorter words fill the
+              first slots; the rest can be anything.
+            </div>
+            <div>
+              <strong>Corners</strong>
+              <code>B C F O P T U W</code> · <strong>Edges</strong>
+              <code>A D E G H I L M N R S Y</code> ·
+              <strong>Centers</strong> <code>J K Q V X Z</code>
+            </div>
+            <div id="solver-badge">Loading solver…</div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Words → clue</h2>
+          <p class="lede">
+            1–3 words, letters A–Z. No repeated letter inside a single word.
+            Shared letters across words are placed on the shared cubie between
+            faces when possible.
+          </p>
+
+          <div class="word-fields">
+            <div class="field">
+              <label for="word1">Word 1</label>
+              <input
+                id="word1"
+                maxlength="8"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="e.g. FABRIC"
+              />
+            </div>
+            <div class="field">
+              <label for="word2">Word 2 (optional)</label>
+              <input
+                id="word2"
+                maxlength="8"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="e.g. CLOSET"
+              />
+            </div>
+            <div class="field">
+              <label for="word3">Word 3 (optional)</label>
+              <input
+                id="word3"
+                maxlength="8"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="optional"
+              />
+            </div>
+          </div>
+
+          <div class="actions">
+            <button type="button" class="primary" id="generate">
+              Generate clue
+            </button>
+            <button type="button" class="ghost" id="btn-copy">Copy clue</button>
+            <button type="button" class="ghost" id="btn-print">Print clue</button>
+          </div>
+
+          <div class="status" id="status"></div>
+
+          <div class="solution-block" id="solution">
+            <h2>Move sequence</h2>
+            <div class="move-list" id="move-list"></div>
+            <div class="read-faces" id="read-faces"></div>
+
+            <div class="player">
+              <div class="player-controls">
+                <button type="button" class="ghost" id="btn-prev">Prev</button>
+                <button type="button" class="ghost" id="btn-play">Play</button>
+                <button type="button" class="ghost" id="btn-next">Next</button>
+                <span id="step-label">Step 0 / 0</span>
+              </div>
+              <input
+                id="scrubber"
+                type="range"
+                min="0"
+                max="0"
+                value="0"
+                aria-label="Move scrubber"
+              />
+              <div class="preview-faces" id="preview-faces"></div>
+            </div>
+
+            <h2 class="print-only">Printable clue</h2>
+            <pre class="clue-box" id="clue-text"></pre>
+          </div>
+        </section>
+      </div>
+
+      <details class="help">
+        <summary>How the physics &amp; solver work</summary>
+        <div class="help-body">
+          <p>
+            Centers stay fixed to their colors. Edges only move to edge slots;
+            corners only to corner slots. Total corner+edge permutation parity
+            must be even — free cubies are completed automatically to a legal
+            cube.
+          </p>
+          <p>
+            After a valid placement is found, the page searches for a short move
+            sequence (BFS), then falls back to a Kociemba two-phase solver
+            (<code>cubejs</code>, MIT) running in a Web Worker. Every algorithm
+            is replayed from the solved cube to confirm the target face(s) spell
+            your word(s).
+          </p>
+          <p>
+            Sticker a physical cube to match the net above, scramble with the
+            printed moves, and have hunters read the named face color(s).
+          </p>
+        </div>
+      </details>
+
+      <p class="footer-note">
+        100% client-side · path
+        <code>/rubik-cryptex/</code> · part of joesvolcano.net
+      </p>
+    </div>
+
+    <script src="lib/cube.js"></script>
+    <script src="lib/solve.js"></script>
+    <script src="lib/cube-model.js"></script>
+    <script src="lib/layout-engine.js"></script>
+    <script src="lib/solver.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
