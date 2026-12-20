@@ -118,28 +118,42 @@
       mini.className = "mini";
       const letters = Cube.faceLetters(state, a.face);
       const color = Cube.FACE_COLORS[a.face];
+      const slots = a.slots || Cube.WORD_SLOTS.slice(0, a.word.length);
+      const readIndexByFacelet = {};
+      for (let si = 0; si < a.word.length; si++) {
+        readIndexByFacelet[slots[si]] = si + 1;
+      }
       for (let i = 0; i < 9; i++) {
         const cell = document.createElement("div");
         cell.className = "sticker";
-        cell.textContent = letters[i];
+        const n = readIndexByFacelet[i];
+        if (n != null) {
+          cell.classList.add("read-slot");
+          const okLetter = letters[i] === a.word[n - 1];
+          cell.innerHTML =
+            '<span class="read-num">' +
+            n +
+            "</span><span class=\"read-letter\">" +
+            letters[i] +
+            "</span>";
+          if (okLetter) cell.classList.add("read-ok");
+        } else {
+          cell.textContent = letters[i];
+        }
         cell.style.background = color.hex;
         cell.style.color = color.text;
-        if (Cube.WORD_SLOTS.indexOf(i) >= 0) {
-          const slot = Cube.WORD_SLOTS.indexOf(i);
-          if (slot < a.word.length && letters[i] === a.word[slot]) {
-            cell.style.boxShadow = "inset 0 0 0 2px #0f6b5c";
-          }
-        }
         mini.appendChild(cell);
       }
       const cap = document.createElement("div");
       cap.className = "caption";
-      const spelled = Cube.readFaceWord(state, a.face, a.word.length);
+      const spelled = Cube.readFaceWord(state, a.face, slots);
+      const modeBit = a.modeLabel || a.clueHint || "";
       cap.textContent =
         color.name +
         ": " +
         spelled +
-        (spelled === a.word ? " ✓" : " …");
+        (spelled === a.word ? " ✓" : " …") +
+        (modeBit ? " · " + modeBit : "");
       box.appendChild(mini);
       box.appendChild(cap);
       els.preview.appendChild(box);
@@ -177,17 +191,28 @@
     lines.push("Moves:");
     lines.push(sol.algorithm || "(none)");
     lines.push("");
-    lines.push("Then read:");
+    lines.push("Then read each face as numbered on the preview:");
     sol.readFaces.forEach(function (rf) {
+      const hint =
+        rf.clueHint ||
+        rf.modeLabel ||
+        "left→right, top→bottom";
       lines.push(
         " • " +
           rf.color +
-          " face — left→right, top→bottom, skip center (" +
+          " face — " +
+          hint +
+          " (" +
           rf.word.length +
-          " letters)"
+          " letters; center " +
+          (rf.usesCenter ? "INCLUDED or START" : "SKIPPED") +
+          ")"
       );
     });
     lines.push("");
+    lines.push(
+      "Note: words need not start at top-left; center may or may not be skipped."
+    );
     lines.push("(Answers omitted from this clue sheet.)");
     return lines.join("\n");
   }
@@ -227,7 +252,14 @@
       const c = Cube.FACE_COLORS[rf.face];
       chip.style.background = c.hex;
       chip.style.color = c.text;
-      chip.textContent = "Read " + rf.color + " → “" + rf.word + "”";
+      chip.innerHTML =
+        "<strong>Read " +
+        escapeHtml(rf.color) +
+        "</strong> → “" +
+        escapeHtml(rf.word) +
+        "”<br/><span style=\"font-weight:500;opacity:0.95\">" +
+        escapeHtml(rf.modeLabel || rf.clueHint || "") +
+        "</span>";
       els.readFaces.appendChild(chip);
     });
 

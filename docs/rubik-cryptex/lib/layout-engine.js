@@ -1,5 +1,6 @@
 /**
  * Feasibility & placement engine for cryptex words on cube faces.
+ * Supports flexible start positions and optional center include / center-first.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
@@ -41,12 +42,10 @@
   }
 
   function chooseFaces(n) {
-    // Ordered selections of n distinct faces
     const faces = Cube.FACES;
     const out = [];
     function rec(start, picked) {
       if (picked.length === n) {
-        // all permutations of the chosen set
         uniquePermutations(picked).forEach(function (p) {
           out.push(p);
         });
@@ -62,16 +61,22 @@
     return out;
   }
 
+  function centerFaceOf(letter) {
+    return Cube.faceForCenterLetter(letter);
+  }
+
   function validateWords(rawWords) {
     const words = rawWords.map(normalizeWord).filter(Boolean);
     if (words.length < 1 || words.length > 3) {
       return {
         ok: false,
-        error:
-          "Enter 1, 2, or 3 words (letters A–Z only).",
+        error: "Enter 1, 2, or 3 words (letters A–Z only).",
         words: [],
       };
     }
+
+    const forcedFaces = [];
+
     for (let i = 0; i < words.length; i++) {
       const w = words[i];
       if (w.length < 1 || w.length > Cube.MAX_WORD_LEN) {
@@ -82,11 +87,13 @@
             w +
             '" must be 1–' +
             Cube.MAX_WORD_LEN +
-            " letters (center sticker is not part of the reading order).",
+            " letters.",
           words,
         };
       }
+
       const seen = new Set();
+      const centerLetters = [];
       for (let j = 0; j < w.length; j++) {
         const ch = w[j];
         if (seen.has(ch)) {
@@ -105,26 +112,75 @@
         seen.add(ch);
         const cubie = Cube.letterToCubie[ch];
         if (cubie.type === "center") {
-          return {
-            ok: false,
-            error:
-              "Letter " +
-              ch +
-              " is a fixed center cubie (" +
-              Cube.FACE_COLORS[
-                Object.keys(Cube.CENTER_LETTERS).find(function (f) {
-                  return Cube.CENTER_LETTERS[f] === ch;
-                })
-              ].name +
-              " center) and never moves into an edge/corner reading slot. Pick a different word, or leave that letter out.",
-            words,
-            conflictLetters: [ch],
-          };
+          centerLetters.push(ch);
         }
+      }
+
+      if (centerLetters.length > 1) {
+        return {
+          ok: false,
+          error:
+            '"' +
+            w +
+            '" uses more than one center letter (' +
+            centerLetters.join(", ") +
+            "). Each face has only one fixed center sticker, so a single word can include at most one center letter (and it must be read on that face’s center).",
+          words,
+          conflictLetters: centerLetters,
+        };
+      }
+
+      if (centerLetters.length === 1) {
+        forcedFaces[i] = centerFaceOf(centerLetters[0]);
+      } else {
+        forcedFaces[i] = null;
       }
     }
 
-    // Cross-word: same letter ok (shared cubie). Track frequency across words.
+    // Same center letter cannot appear in two words (one cubie / one face)
+    const centerOwners = {};
+    for (let i = 0; i < words.length; i++) {
+      if (!forcedFaces[i]) continue;
+      const L = Cube.CENTER_LETTERS[forcedFaces[i]];
+      if (centerOwners[L] != null && centerOwners[L] !== i) {
+        return {
+          ok: false,
+          error:
+            "Center letter " +
+            L +
+            " appears in more than one word. A center cubie belongs to only one face and cannot spell letters on two faces.",
+          words,
+          conflictLetters: [L],
+        };
+      }
+      centerOwners[L] = i;
+    }
+
+    // Two words cannot both force the same face
+    const faceClaim = {};
+    for (let i = 0; i < words.length; i++) {
+      if (!forcedFaces[i]) continue;
+      const f = forcedFaces[i];
+      if (faceClaim[f] != null) {
+        return {
+          ok: false,
+          error:
+            "Words \"" +
+            words[faceClaim[f]] +
+            "\" and \"" +
+            words[i] +
+            "\" both need the " +
+            Cube.FACE_COLORS[f].name +
+            " face (fixed center " +
+            Cube.CENTER_LETTERS[f] +
+            "). Put only one center-letter word per face.",
+          words,
+          conflictLetters: [Cube.CENTER_LETTERS[f]],
+        };
+      }
+      faceClaim[f] = i;
+    }
+
     const letterWords = {};
     words.forEach(function (w, wi) {
       for (let j = 0; j < w.length; j++) {
@@ -134,28 +190,90 @@
       }
     });
 
-    return { ok: true, words, letterWords };
+    return { ok: true, words, letterWords, forcedFaces };
+  }
+
+  function describePos(home) {
+    if (home.type === "center") return home.face + "-center";
+    if (home.type === "corner") return Cube.CORNER_NAMES[home.index];
+    return Cube.EDGE_NAMES[home.index];
   }
 
   /**
-   * Try to place words on a specific face assignment.
-   * Returns placement or null with reason.
+   * Does this reading plan place every center letter of `word` on this face's center?
+   * Non-center letters must match edge/corner slot types.
    */
-  function tryPlacement(words, faces) {
-    // letter -> required position key + home descriptor
+  function planFitsWordOnFace(word, face, plan) {
+    const faceCenter = Cube.CENTER_LETTERS[face];
+    for (let si = 0; si < word.length; si++) {
+      const letter = word[si];
+      const local = plan.slots[si];
+      const homePos = Cube.homeCubieAtFacelet(face, local);
+      const cubie = Cube.letterToCubie[letter];
+
+      if (cubie.type === "center") {
+        if (letter !== faceCenter) return false;
+        if (homePos.type !== "center") return false;
+        continue;
+      }
+      if (homePos.type === "center") return false;
+      if (cubie.type !== homePos.type) return false;
+    }
+    return true;
+  }
+
+  /** Ranked reading plans that fit this word on this face. */
+  function plansForWordOnFace(word, face) {
+    const plans = Cube.enumerateReadingPlans(word.length);
+    const out = [];
+    for (let i = 0; i < plans.length; i++) {
+      if (planFitsWordOnFace(word, face, plans[i])) out.push(plans[i]);
+    }
+    return out;
+  }
+
+  function tryPlacementWithPlans(words, faces, plansPerWord) {
     const letterPos = {};
     const posLetter = {};
-    const slotDetails = []; // for UI explanation
+    const slotDetails = [];
     const sharedNotes = [];
 
     for (let wi = 0; wi < words.length; wi++) {
       const word = words[wi];
       const face = faces[wi];
+      const plan = plansPerWord[wi];
       for (let si = 0; si < word.length; si++) {
         const letter = word[si];
-        const local = Cube.WORD_SLOTS[si];
+        const local = plan.slots[si];
         const homePos = Cube.homeCubieAtFacelet(face, local);
         const cubie = Cube.letterToCubie[letter];
+
+        if (cubie.type === "center") {
+          if (letter !== Cube.CENTER_LETTERS[face] || homePos.type !== "center") {
+            return {
+              ok: false,
+              reason:
+                "Center letter " +
+                letter +
+                " must be read on the " +
+                Cube.FACE_COLORS[centerFaceOf(letter)].name +
+                " face center.",
+              conflictLetters: [letter],
+            };
+          }
+          // Centers never move — no permutation constraint.
+          slotDetails.push({
+            word,
+            face,
+            faceName: Cube.FACE_COLORS[face].name,
+            slot: si,
+            localFacelet: local,
+            letter,
+            position: describePos(homePos),
+            readIndex: si + 1,
+          });
+          continue;
+        }
 
         if (cubie.type !== homePos.type) {
           return {
@@ -165,20 +283,19 @@
               letter +
               " is a " +
               cubie.type +
-              " cubie, but slot " +
+              " cubie, but reading slot " +
               (si + 1) +
               " on the " +
               Cube.FACE_COLORS[face].name +
               " face is a " +
               homePos.type +
-              " position. Edge letters can only sit in edge slots; corner letters only in corner slots.",
+              " position.",
             conflictLetters: [letter],
           };
         }
 
         const pkey = Cube.positionKey(homePos);
         if (letterPos[letter] && letterPos[letter].key !== pkey) {
-          // Shared letter must occupy ONE cubie position visible on both faces
           return {
             ok: false,
             reason:
@@ -231,11 +348,11 @@
           localFacelet: local,
           letter,
           position: describePos(homePos),
+          readIndex: si + 1,
         });
       }
     }
 
-    // Explain shared letters
     const letterCounts = {};
     words.forEach(function (w) {
       for (let i = 0; i < w.length; i++) {
@@ -247,15 +364,23 @@
     });
     for (let si = 0; si < sharedLetters.length; si++) {
       const L = sharedLetters[si];
+      if (Cube.letterToCubie[L].type === "center") {
+        return {
+          ok: false,
+          reason:
+            "Center letter " +
+            L +
+            " cannot be shared across words — it never leaves its face.",
+          conflictLetters: [L],
+        };
+      }
       const facesUsing = [];
       words.forEach(function (w, wi) {
         if (w.indexOf(L) >= 0) facesUsing.push(faces[wi]);
       });
       const uniqFaces = Array.from(new Set(facesUsing));
       if (uniqFaces.length === 2) {
-        if (!Cube.facesAdjacent(uniqFaces[0], uniqFaces[1])) {
-          continue; // should have failed earlier via position conflict
-        }
+        if (!Cube.facesAdjacent(uniqFaces[0], uniqFaces[1])) continue;
         sharedNotes.push({
           letter: L,
           faces: uniqFaces,
@@ -277,7 +402,6 @@
             ").",
         });
       } else if (uniqFaces.length > 2) {
-        // One cubie can touch at most 3 faces (corner) or 2 (edge)
         if (letterPos[L].type === "edge") {
           return {
             ok: false,
@@ -311,8 +435,7 @@
       }
     }
 
-    // Build partial permutation: position -> cubie index for constrained pieces
-    const cornerAt = new Array(8).fill(null); // cornerAt[pos] = cubie index
+    const cornerAt = new Array(8).fill(null);
     const edgeAt = new Array(12).fill(null);
     const usedCorners = new Set();
     const usedEdges = new Set();
@@ -321,18 +444,14 @@
       const p = letterPos[L];
       const cubie = Cube.letterToCubie[L];
       if (p.type === "corner") {
-        if (usedCorners.has(cubie.index)) {
-          /* impossible */
-        }
         cornerAt[p.home.index] = cubie.index;
         usedCorners.add(cubie.index);
-      } else {
+      } else if (p.type === "edge") {
         edgeAt[p.home.index] = cubie.index;
         usedEdges.add(cubie.index);
       }
     });
 
-    // Complete permutations preferring identity, then fix parity
     const cp = completePerm(cornerAt, 8, usedCorners);
     const ep = completePerm(edgeAt, 12, usedEdges);
     if (!cp || !ep) {
@@ -343,7 +462,6 @@
       };
     }
 
-    // Fix total parity to even by swapping two free pieces if needed
     let parity = Cube.permParity(cp) ^ Cube.permParity(ep);
     if (parity === 1) {
       const fixed = fixParity(cp, ep, cornerAt, edgeAt);
@@ -357,17 +475,38 @@
     }
 
     const state = { cp: cp, ep: ep };
-
-    // Verify spelling
     const assignments = words.map(function (w, i) {
-      return { face: faces[i], word: w };
+      const plan = plansPerWord[i];
+      return {
+        face: faces[i],
+        word: w,
+        slots: plan.slots.slice(),
+        mode: plan.id,
+        modeLabel: plan.shortLabel,
+        clueHint: plan.clueHint,
+        usesCenter: plan.usesCenter,
+        start: plan.start,
+        outerStart: plan.outerStart,
+      };
     });
+
     if (!Cube.facesSpellWords(state, assignments)) {
       return {
         ok: false,
         reason: "Internal placement check failed to spell the words.",
       };
     }
+
+    const readingParts = assignments.map(function (a) {
+      return (
+        Cube.FACE_COLORS[a.face].name +
+        ": " +
+        a.clueHint +
+        " (numbered 1–" +
+        a.word.length +
+        " on the preview)"
+      );
+    });
 
     return {
       ok: true,
@@ -382,25 +521,69 @@
       slotDetails,
       sharedNotes,
       readingExplanation:
-        "Each face is read left→right, top→bottom, skipping the center sticker (8 letter slots). Shorter words fill the first slots; later slots can be anything.",
+        "The center may or may not be skipped, and a word does not have to start at the top-left. " +
+        "This clue uses: " +
+        readingParts.join("; ") +
+        ".",
     };
   }
 
-  function describePos(home) {
-    if (home.type === "center") return home.face + "-center";
-    if (home.type === "corner") return Cube.CORNER_NAMES[home.index];
-    return Cube.EDGE_NAMES[home.index];
+  /**
+   * Try all ranked plan combinations for a fixed face assignment.
+   */
+  function tryPlacement(words, faces) {
+    const planLists = words.map(function (w, i) {
+      return plansForWordOnFace(w, faces[i]);
+    });
+    for (let i = 0; i < planLists.length; i++) {
+      if (!planLists[i].length) {
+        return {
+          ok: false,
+          reason:
+            '"' +
+            words[i] +
+            '" cannot be read on the ' +
+            Cube.FACE_COLORS[faces[i]].name +
+            " face with any start position (center include/skip/center-first). Corner letters only fit corner slots; edge letters only fit edge slots; a center letter must sit on that face’s center.",
+          conflictLetters: words[i].split(""),
+        };
+      }
+    }
+
+    // Cartesian product in preference order (nested loops via recursion)
+    let bestFail = null;
+    function rec(wi, chosen) {
+      if (wi === words.length) {
+        const result = tryPlacementWithPlans(words, faces, chosen);
+        if (result.ok) return result;
+        bestFail = result;
+        return null;
+      }
+      for (let p = 0; p < planLists[wi].length; p++) {
+        chosen.push(planLists[wi][p]);
+        const hit = rec(wi + 1, chosen);
+        if (hit) return hit;
+        chosen.pop();
+      }
+      return null;
+    }
+
+    const hit = rec(0, []);
+    if (hit) return hit;
+    return (
+      bestFail || {
+        ok: false,
+        reason: "No reading-start combination worked on these faces.",
+      }
+    );
   }
 
   function completePerm(partialAt, n, usedSet) {
-    // partialAt[pos] = cubie or null
-    // Return array dest where result[pos] = cubie at pos
     const result = new Array(n);
     const used = new Set(usedSet);
     const freeCubies = [];
     for (let i = 0; i < n; i++) if (!used.has(i)) freeCubies.push(i);
 
-    // Prefer placing cubie i at position i when free
     const freePositions = [];
     for (let pos = 0; pos < n; pos++) {
       if (partialAt[pos] != null) {
@@ -429,7 +612,6 @@
   }
 
   function fixParity(cp, ep, cornerConstrained, edgeConstrained) {
-    // Swap two unconstrained positions of the larger orbit
     function trySwap(arr, constrained) {
       const free = [];
       for (let i = 0; i < arr.length; i++) {
@@ -450,9 +632,6 @@
     return false;
   }
 
-  /**
-   * Find a feasible layout for 1–3 words.
-   */
   function findLayout(rawWords) {
     const validated = validateWords(rawWords);
     if (!validated.ok) {
@@ -464,6 +643,7 @@
       };
     }
     const words = validated.words;
+    const forcedFaces = validated.forcedFaces;
     const faceChoices = chooseFaces(words.length);
     const failures = [];
     let bestFail = null;
@@ -471,12 +651,22 @@
     for (let i = 0; i < faceChoices.length; i++) {
       const faces = faceChoices[i];
 
-      // Quick reject: shared letters require adjacent faces
+      // Honor forced faces from center letters
+      let forcedOk = true;
+      for (let wi = 0; wi < words.length; wi++) {
+        if (forcedFaces[wi] && faces[wi] !== forcedFaces[wi]) {
+          forcedOk = false;
+          break;
+        }
+      }
+      if (!forcedOk) continue;
+
       let adjOk = true;
       const letterFaces = {};
       words.forEach(function (w, wi) {
         for (let j = 0; j < w.length; j++) {
           const L = w[j];
+          if (Cube.letterToCubie[L].type === "center") continue;
           if (!letterFaces[L]) letterFaces[L] = new Set();
           letterFaces[L].add(faces[wi]);
         }
@@ -485,7 +675,6 @@
         const fs = Array.from(letterFaces[L]);
         if (fs.length === 2 && !Cube.facesAdjacent(fs[0], fs[1])) adjOk = false;
         if (fs.length === 3) {
-          // All three pairs should meet at a corner — check pairwise adjacency
           if (
             !Cube.facesAdjacent(fs[0], fs[1]) ||
             !Cube.facesAdjacent(fs[0], fs[2]) ||
@@ -530,9 +719,11 @@
 
   function suggestFixes(words, validated) {
     const hints = [];
-    if (words.some(function (w) {
-      return w.length > 6;
-    })) {
+    if (
+      words.some(function (w) {
+        return w.length > 6;
+      })
+    ) {
       hints.push("Try shorter words (6 or fewer letters are easiest).");
     }
     const shared = Object.keys(validated.letterWords || {}).filter(function (L) {
@@ -546,17 +737,17 @@
       );
     }
     hints.push(
-      "Remember: center letters J,Q,V,X,Z,K never appear in words (they stay on face centers)."
+      "Words do not have to start at the top-left; the solver picks the cleanest start that fits edge/corner/center orbits."
     );
     hints.push(
-      "Edge letters (A,D,E,G,H,I,L,M,N,R,S,Y) only fit edge slots; corner letters (B,C,F,O,P,T,U,W) only fit corner slots. Reading order is corner/edge/corner on the top row, then edges, then corner/edge/corner."
+      "The center sticker may be skipped, included in row order, or used as the starting letter (center-first) — at most one center letter per word (J,Q,V,X,Z,K)."
+    );
+    hints.push(
+      "Edge letters (A,D,E,G,H,I,L,M,N,R,S,Y) only fit edge slots; corner letters (B,C,F,O,P,T,U,W) only fit corner slots."
     );
     return hints;
   }
 
-  /**
-   * Slot type pattern for UI: for WORD_SLOTS, corner/edge alternating on a face.
-   */
   function slotTypesForFace(face) {
     return Cube.WORD_SLOTS.map(function (local) {
       return Cube.homeCubieAtFacelet(face, local).type;
@@ -568,6 +759,7 @@
     validateWords,
     findLayout,
     tryPlacement,
+    plansForWordOnFace,
     slotTypesForFace,
     chooseFaces,
   };

@@ -468,6 +468,35 @@ button.ghost:hover {
   color: #405048;
 }
 
+.sticker.read-slot {
+  position: relative;
+  box-shadow: inset 0 0 0 2px rgba(15, 107, 92, 0.55);
+  flex-direction: column;
+  gap: 0;
+  line-height: 1.05;
+}
+
+.sticker.read-slot.read-ok {
+  box-shadow: inset 0 0 0 2px #0f6b5c;
+}
+
+.sticker .read-num {
+  display: block;
+  font-size: 0.55em;
+  font-weight: 700;
+  opacity: 0.85;
+  letter-spacing: 0;
+}
+
+.sticker .read-letter {
+  display: block;
+  font-size: 0.95em;
+}
+
+.read-chip {
+  line-height: 1.35;
+}
+
 .clue-box {
   margin-top: 0.85rem;
   padding: 0.9rem;
