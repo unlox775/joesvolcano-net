@@ -156,15 +156,44 @@
   const MAX_WORD_LEN = 9;
 
   /**
-   * Reading plans: a word occupies a consecutive window on a face.
-   * - skip-center: 8 outer stickers, L→R T→B (may start mid-face)
-   * - include-center: all 9 stickers, L→R T→B (may start mid-face)
-   * - center-first: center sticker, then a consecutive outer window
-   * Preference: lower `rank` is cleaner / tried first.
+   * Reading plans: a word occupies a consecutive L→R / T→B window on a face.
+   * Never jumps backward to an earlier row.
+   * - skip-center: contiguous slice of [0,1,2,3,5,6,7,8]
+   * - include-center: contiguous slice of [0,1,2,3,4,5,6,7,8]
+   *   (starting at center index 4 is the natural window [4,5,6,7,8])
+   * Preference: lower `rank` is cleaner / tried first (top-left first).
    */
   function enumerateReadingPlans(wordLen) {
     const plans = [];
     if (wordLen < 1 || wordLen > MAX_WORD_LEN) return plans;
+
+    function gridLabel(start, includeCenter) {
+      if (includeCenter) {
+        if (start === 0) return "include center · start top-left";
+        if (start === 4) return "include center · start at center";
+        return "include center · start grid #" + (start + 1);
+      }
+      if (start === 0) return "skip center · start top-left";
+      return "skip center · start outer #" + (start + 1);
+    }
+
+    function gridHint(start, includeCenter) {
+      const base =
+        "strictly left→right, top→bottom" +
+        (includeCenter ? ", INCLUDE center" : ", skip center");
+      if (includeCenter && start === 4) {
+        return base + ", start at the center sticker";
+      }
+      if (start === 0) return base + ", start at top-left";
+      return (
+        base +
+        ", start at square #" +
+        (start + 1) +
+        " of the " +
+        (includeCenter ? "9-sticker" : "8 outer-sticker") +
+        " reading order"
+      );
+    }
 
     // skip-center windows (prefer start=0)
     for (let start = 0; start + wordLen <= WORD_SLOTS.length; start++) {
@@ -174,84 +203,47 @@
         slots: WORD_SLOTS.slice(start, start + wordLen),
         usesCenter: false,
         rank: start === 0 ? 0 : 10 + start,
-        clueHint:
-          start === 0
-            ? "left→right, top→bottom, skip center, start at top-left"
-            : "left→right, top→bottom, skip center, start at square #" +
-              (start + 1) +
-              " of the 8 outer stickers",
-        shortLabel:
-          start === 0
-            ? "skip center · start top-left"
-            : "skip center · start outer #" + (start + 1),
+        clueHint: gridHint(start, false),
+        shortLabel: gridLabel(start, false),
       });
     }
 
-    // include-center windows (prefer start=0)
+    // include-center windows (prefer start=0; start=4 is natural for center letters)
     for (let start = 0; start + wordLen <= FULL_SLOTS.length; start++) {
       plans.push({
         id: "include-center",
         start: start,
         slots: FULL_SLOTS.slice(start, start + wordLen),
         usesCenter: true,
-        rank: start === 0 ? 1 : 20 + start,
-        clueHint:
-          start === 0
-            ? "left→right, top→bottom, INCLUDE center, start at top-left"
-            : "left→right, top→bottom, INCLUDE center, start at square #" +
-              (start + 1) +
-              " of the 9-sticker grid",
-        shortLabel:
-          start === 0
-            ? "include center · start top-left"
-            : "include center · start #" + (start + 1),
+        rank: start === 0 ? 1 : start === 4 ? 2 : 20 + start,
+        clueHint: gridHint(start, true),
+        shortLabel: gridLabel(start, true),
       });
-    }
-
-    // center-first: center + consecutive outer window (prefer outerStart=0)
-    if (wordLen >= 1) {
-      const outerLen = wordLen - 1;
-      if (outerLen === 0) {
-        plans.push({
-          id: "center-first",
-          start: 0,
-          outerStart: 0,
-          slots: [4],
-          usesCenter: true,
-          rank: 5,
-          clueHint: "read the center sticker only",
-          shortLabel: "center only",
-        });
-      } else if (outerLen <= WORD_SLOTS.length) {
-        for (let outerStart = 0; outerStart + outerLen <= WORD_SLOTS.length; outerStart++) {
-          const slots = [4].concat(
-            WORD_SLOTS.slice(outerStart, outerStart + outerLen)
-          );
-          plans.push({
-            id: "center-first",
-            start: 0,
-            outerStart: outerStart,
-            slots: slots,
-            usesCenter: true,
-            rank: 30 + outerStart,
-            clueHint:
-              outerStart === 0
-                ? "START at center, then outer stickers L→R T→B from top-left"
-                : "START at center, then outer stickers L→R T→B from outer square #" +
-                  (outerStart + 1),
-            shortLabel:
-              outerStart === 0
-                ? "start at center · then top-left"
-                : "start at center · then outer #" + (outerStart + 1),
-          });
-        }
-      }
     }
 
     plans.sort(function (a, b) {
       return a.rank - b.rank;
     });
     return plans;
+  }
+
+  /** Human-readable facelet role for diagnostics. */
+  function faceletRole(localIndex) {
+    const names = [
+      "top-left",
+      "top-middle",
+      "top-right",
+      "mid-left",
+      "center",
+      "mid-right",
+      "bottom-left",
+      "bottom-middle",
+      "bottom-right",
+    ];
+    // corners: 0,2,6,8; edges: 1,3,5,7; center: 4
+    const kind =
+      localIndex === 4 ? "center" : localIndex % 2 === 0 ? "corner" : "edge";
+    return kind + " (" + names[localIndex] + ")";
   }
 
   function faceFacelet(face, localIndex) {
@@ -611,6 +603,7 @@
     FULL_SLOTS,
     MAX_WORD_LEN,
     enumerateReadingPlans,
+    faceletRole,
     BASIC_MOVES,
     faceFacelet,
     homeCubieAtFacelet,

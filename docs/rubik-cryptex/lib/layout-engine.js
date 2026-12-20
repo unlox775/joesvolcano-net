@@ -1,6 +1,6 @@
 /**
  * Feasibility & placement engine for cryptex words on cube faces.
- * Supports flexible start positions and optional center include / center-first.
+ * Strict L→R / T→B reading with optional center skip/include and any start.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
@@ -230,6 +230,89 @@
       if (planFitsWordOnFace(word, face, plans[i])) out.push(plans[i]);
     }
     return out;
+  }
+
+  /**
+   * Explain why the most natural candidate window fails (for clear errors).
+   * Prefers include-center starting at center when the word starts with that face's center.
+   */
+  function explainNoPlan(word, face) {
+    const faceCenter = Cube.CENTER_LETTERS[face];
+    const candidates = Cube.enumerateReadingPlans(word.length);
+    let preferred = null;
+    if (word[0] === faceCenter) {
+      preferred = candidates.find(function (p) {
+        return p.id === "include-center" && p.start === 4;
+      });
+    }
+    if (!preferred) preferred = candidates[0];
+    if (!preferred) {
+      return '"' + word + '" is too long for a face reading window.';
+    }
+
+    const mismatches = [];
+    for (let si = 0; si < word.length; si++) {
+      const letter = word[si];
+      const local = preferred.slots[si];
+      const homePos = Cube.homeCubieAtFacelet(face, local);
+      const cubie = Cube.letterToCubie[letter];
+      if (cubie.type === "center") {
+        if (letter !== faceCenter || homePos.type !== "center") {
+          mismatches.push(
+            letter +
+              " is the " +
+              Cube.FACE_COLORS[centerFaceOf(letter) || face].name +
+              " center, but reading slot " +
+              (si + 1) +
+              " is " +
+              Cube.faceletRole(local)
+          );
+        }
+        continue;
+      }
+      if (homePos.type === "center" || cubie.type !== homePos.type) {
+        mismatches.push(
+          letter +
+            " is an " +
+            cubie.type +
+            " cubie, but slot " +
+            (si + 1) +
+            " after a strict left→right / top→bottom read is a " +
+            Cube.faceletRole(local)
+        );
+      }
+    }
+
+    const modeBit =
+      preferred.id === "include-center"
+        ? preferred.start === 4
+          ? "including the center and starting at the center (_ _ _ / _ 1 2 / 3 4 5…)"
+          : "including the center"
+        : "skipping the center";
+
+    if (!mismatches.length) {
+      return (
+        '"' +
+        word +
+        '" cannot be read on the ' +
+        Cube.FACE_COLORS[face].name +
+        " face with any contiguous left→right / top→bottom window (" +
+        modeBit +
+        ")."
+      );
+    }
+
+    return (
+      '"' +
+      word +
+      '" cannot be read on the ' +
+      Cube.FACE_COLORS[face].name +
+      " face in strict left→right / top→bottom order (" +
+      modeBit +
+      "). " +
+      mismatches.join(" ") +
+      "."
+    );
   }
 
   function tryPlacementWithPlans(words, faces, plansPerWord) {
@@ -521,7 +604,7 @@
       slotDetails,
       sharedNotes,
       readingExplanation:
-        "The center may or may not be skipped, and a word does not have to start at the top-left. " +
+        "Words read strictly left→right, top→bottom from any starting square; the center may or may not be skipped. " +
         "This clue uses: " +
         readingParts.join("; ") +
         ".",
@@ -539,12 +622,7 @@
       if (!planLists[i].length) {
         return {
           ok: false,
-          reason:
-            '"' +
-            words[i] +
-            '" cannot be read on the ' +
-            Cube.FACE_COLORS[faces[i]].name +
-            " face with any start position (center include/skip/center-first). Corner letters only fit corner slots; edge letters only fit edge slots; a center letter must sit on that face’s center.",
+          reason: explainNoPlan(words[i], faces[i]),
           conflictLetters: words[i].split(""),
         };
       }
@@ -737,10 +815,10 @@
       );
     }
     hints.push(
-      "Words do not have to start at the top-left; the solver picks the cleanest start that fits edge/corner/center orbits."
+      "Words read strictly left→right, top→bottom from any starting square (not only top-left). The solver prefers top-left when it fits."
     );
     hints.push(
-      "The center sticker may be skipped, included in row order, or used as the starting letter (center-first) — at most one center letter per word (J,Q,V,X,Z,K)."
+      "The center sticker may be skipped or included in that same reading order (starting at the center is just the contiguous window mid-left→… through bottom-right). At most one center letter per word (J,Q,V,X,Z,K)."
     );
     hints.push(
       "Edge letters (A,D,E,G,H,I,L,M,N,R,S,Y) only fit edge slots; corner letters (B,C,F,O,P,T,U,W) only fit corner slots."
@@ -760,6 +838,7 @@
     findLayout,
     tryPlacement,
     plansForWordOnFace,
+    explainNoPlan,
     slotTypesForFace,
     chooseFaces,
   };

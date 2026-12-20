@@ -211,7 +211,7 @@
     });
     lines.push("");
     lines.push(
-      "Note: words need not start at top-left; center may or may not be skipped."
+      "Note: read strictly left→right / top→bottom from the stated start; center may or may not be skipped."
     );
     lines.push("(Answers omitted from this clue sheet.)");
     return lines.join("\n");
