@@ -129,39 +129,54 @@ console.log("\n5) Impossible word detection");
   ok("FABRIC + CLOSET still jointly solvable");
 })();
 
-console.log("\n6) Center-letter words (ZEBRA) + center modes");
+console.log("\n6) Center-letter words + strict L→R/T→B (no jump-back)");
 (function () {
-  const plans = Layout.plansForWordOnFace("ZEBRA", "L");
-  assert.ok(plans.length >= 1, "ZEBRA should have a plan on Blue/L");
+  // No center-first / jump-back plans exist
+  const anyPlans = Cube.enumerateReadingPlans(5);
   assert.ok(
-    plans.some(function (p) {
-      return p.id === "center-first" && p.slots[0] === 4;
-    }),
-    "ZEBRA should use center-first on L"
+    anyPlans.every(function (p) {
+      return p.id === "skip-center" || p.id === "include-center";
+    })
   );
-  ok("ZEBRA has center-first plan on Blue");
+  ok("only skip-center and include-center plans exist");
 
-  const r = generate(["ZEBRA"]);
-  assert.ok(r.ok, r.error);
-  assert.strictEqual(r.layout.faces[0], "L");
-  assert.strictEqual(r.layout.assignments[0].mode, "center-first");
-  assert.strictEqual(r.layout.assignments[0].slots[0], 4);
-  assert.ok(r.layout.assignments[0].usesCenter);
-  assert.ok(r.solution.verification.ok);
-  assert.strictEqual(r.solution.verification.faces.L.actual, "ZEBRA");
-  ok(
-    "ZEBRA solves on Blue via " +
-      r.layout.assignments[0].modeLabel +
-      " (" +
-      r.solution.moveCount +
-      " moves)"
-  );
+  // ZEBRA is impossible: include-center from center is [4,5,6,7,8] =
+  // Center,Edge,Corner,Edge,Corner but A is an edge cubie in a corner slot.
+  const zebraPlans = Layout.plansForWordOnFace("ZEBRA", "L");
+  assert.strictEqual(zebraPlans.length, 0);
+  const zebra = Layout.findLayout(["ZEBRA"]);
+  assert.strictEqual(zebra.ok, false);
+  assert.match(zebra.error, /ZEBRA/i);
+  assert.match(zebra.error, /5th letter,\s*A/i);
+  assert.match(zebra.error, /bottom-right square/i);
+  assert.match(zebra.error, /corner/i);
+  assert.match(zebra.error, /edge cubie/i);
+  ok("ZEBRA rejected with clear 5th-letter / bottom-right wording");
 
-  // Multi-word with ZEBRA (FABRIC shares A/B/R in incompatible slot geometry)
-  const multi = generate(["ZEBRA", "PLOY"]);
+  // Valid center-start words on include-center window [4,5,6,7,8]:
+  // Center, Edge, Corner, Edge, Corner
+  ["KITE", "ZIP", "JAW", "ZAP", "ZAPS", "JET", "JETS"].forEach(function (word) {
+    const r = generate([word]);
+    assert.ok(r.ok, word + ": " + (r.error || ""));
+    const a = r.layout.assignments[0];
+    assert.strictEqual(a.mode, "include-center");
+    assert.strictEqual(a.start, 4);
+    assert.deepStrictEqual(a.slots.slice(0, word.length), [4, 5, 6, 7, 8].slice(0, word.length));
+    assert.ok(r.solution.verification.ok);
+    ok(
+      word +
+        " → " +
+        r.layout.faceNames[0] +
+        " include-center from center (" +
+        r.solution.moveCount +
+        " moves)"
+    );
+  });
+
+  const multi = generate(["KITE", "PLOY"]);
   assert.ok(multi.ok, multi.error);
   assert.ok(multi.solution.verification.ok);
-  ok("ZEBRA + PLOY multi-word");
+  ok("KITE + PLOY multi-word");
 
   const cam = generate(["CAM"]);
   assert.ok(cam.ok, cam.error);
@@ -173,8 +188,7 @@ console.log("\n6) Center-letter words (ZEBRA) + center modes");
   );
   ok("CAM solves with non-TL start (" + cam.layout.assignments[0].modeLabel + ")");
 
-  // include-center mode: 5th letter is face center
-  // BACEZ on Blue (Z center): types C E C E Center
+  // include-center with center mid-word: BACEZ on Blue
   const inc = generate(["BACEZ"]);
   assert.ok(inc.ok, inc.error);
   assert.strictEqual(inc.layout.assignments[0].mode, "include-center");
@@ -199,7 +213,7 @@ console.log("\n7) Flexible start (not only top-left)");
   assert.ok(r.solution.verification.ok);
   const a = r.layout.assignments[0];
   // Prefer TL when possible — ABY cannot start TL, so start > 0
-  assert.ok(a.start > 0 || a.mode === "center-first" || a.mode === "include-center");
+  assert.ok(a.start > 0 || a.mode === "include-center");
   if (a.mode === "skip-center") {
     assert.ok(a.start > 0, "ABY skip-center should not start at TL");
   }
@@ -226,8 +240,10 @@ console.log("\n8) Forward-simulation verification of move sequences");
     ["CLOSET"],
     ["BAC", "CDF"],
     ["BAC", "WRF"],
-    ["ZEBRA"],
-    ["ZEBRA", "PLOY"],
+    ["KITE"],
+    ["ZIP"],
+    ["ZAPS"],
+    ["KITE", "PLOY"],
     ["ABY"],
     ["CAM"],
     ["BACEZ"],

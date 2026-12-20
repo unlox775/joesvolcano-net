@@ -197,6 +197,13 @@
         rf.clueHint ||
         rf.modeLabel ||
         "left→right, top→bottom";
+      let centerNote = "center skipped";
+      if (rf.usesCenter) {
+        const startsAtCenter =
+          rf.start === 4 ||
+          (rf.slots && rf.slots.length && rf.slots[0] === 4);
+        centerNote = startsAtCenter ? "start at center" : "include center";
+      }
       lines.push(
         " • " +
           rf.color +
@@ -204,14 +211,14 @@
           hint +
           " (" +
           rf.word.length +
-          " letters; center " +
-          (rf.usesCenter ? "INCLUDED or START" : "SKIPPED") +
+          " letters; " +
+          centerNote +
           ")"
       );
     });
     lines.push("");
     lines.push(
-      "Note: words need not start at top-left; center may or may not be skipped."
+      "Note: read strictly left→right / top→bottom from the stated start; center may or may not be skipped."
     );
     lines.push("(Answers omitted from this clue sheet.)");
     return lines.join("\n");

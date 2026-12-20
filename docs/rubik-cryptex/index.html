@@ -37,10 +37,11 @@
             Hold <strong>White (J) on top</strong>, <strong>Orange (V) in
             front</strong>. Each of the 26 cubies has one letter on every
             visible sticker. Centers never move between faces.
-            <strong>Words do not have to start at the top-left</strong>, and
-            <strong>the center sticker may or may not be skipped</strong>
-            (skip it, include it in row order, or start reading there). Before
-            you generate a clue, this net shows the solved A–Z sticker layout.
+            Words always read <strong>strictly left→right, top→bottom</strong>
+            from any starting square (not only top-left), and
+            <strong>the center sticker may or may not be skipped</strong>.
+            Before you generate a clue, this net shows the solved A–Z sticker
+            layout.
           </p>
 
           <div class="orientation">
@@ -77,11 +78,12 @@
           <div class="legend">
             <div>
               <strong>How to read a face</strong> (the clue will say which):
-              left→right, top→bottom. Start at <em>any</em> square in that
-              order — not only top-left. The center may be
-              <em>skipped</em>, <em>included</em> in the 9-square grid, or used
-              as the <em>first</em> letter (then continue on outer stickers).
-              The preview numbers the exact path (1, 2, 3…).
+              strictly left→right, top→bottom — never jumping back up a row.
+              Start at <em>any</em> square in that order (not only top-left).
+              The center may be <em>skipped</em> or <em>included</em> in the
+              same order (starting at center is just
+              <code class="face-diagram">_ _ _ / _ 1 2 / 3 4 5</code>). The
+              preview numbers the exact path (1, 2, 3…).
             </div>
             <div>
               <strong>Corners</strong>
@@ -100,8 +102,9 @@
             1–3 words, letters A–Z. No repeated letter inside a single word.
             Shared letters across words are placed on the shared cubie between
             faces when possible. Center letters (J/Q/V/X/Z/K) are allowed when
-            the word is read on that face’s center (e.g. <code>ZEBRA</code> on
-            Blue starting at <code>Z</code>).
+            a contiguous include-center window places them on that face’s
+            center (e.g. <code>KITE</code> on Red:
+            <code>_ _ _ / _ K I / T E _</code>).
           </p>
 
           <div class="word-fields">
@@ -186,12 +189,13 @@
             cube.
           </p>
           <p>
-            <strong>Reading is flexible:</strong> a word does not have to start
-            at the top-left square. The solver prefers top-left when it fits,
-            otherwise it tries other starts along left→right / top→bottom, with
-            the center skipped, included, or used first. The printable clue and
-            the numbered face preview say exactly where to start and whether the
-            center counts — without revealing the answer word.
+            <strong>Reading is strict L→R / T→B:</strong> a word does not have
+            to start at the top-left square, but it never jumps backward to an
+            earlier row. The solver prefers top-left when it fits; otherwise it
+            tries other contiguous starts with the center skipped or included.
+            The printable clue and numbered face preview say exactly where to
+            start and whether the center counts — without revealing the answer
+            word.
           </p>
           <p>
             After a valid placement is found, the page searches for a short move

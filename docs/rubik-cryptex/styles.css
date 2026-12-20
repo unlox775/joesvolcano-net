@@ -262,6 +262,13 @@ a {
   border-radius: 4px;
 }
 
+.legend code.face-diagram,
+.status .face-diagram,
+code.face-diagram {
+  white-space: nowrap;
+  display: inline-block;
+}
+
 /* Form */
 .word-fields {
   display: grid;
