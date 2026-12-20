@@ -504,6 +504,52 @@ button.ghost:hover {
   line-height: 1.35;
 }
 
+.net-badge {
+  display: inline-block;
+  margin: 0 0 0.75rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: #e7f3ef;
+  border: 1px solid #b7d4cb;
+  color: #0a433a;
+}
+
+.net-badge.custom {
+  background: #f3e0c0;
+  border-color: #e0c08a;
+  color: #6a4310;
+}
+
+#letter-roles code {
+  white-space: normal;
+  word-break: break-word;
+}
+
+.sticker-map[hidden] {
+  display: none;
+}
+
+.net-mode select {
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font-family: var(--font-body);
+  font-size: 0.98rem;
+  background: #fff;
+}
+
+.sticker.used-letter {
+  outline: 2px solid rgba(15, 107, 92, 0.85);
+  outline-offset: -2px;
+}
+
+.sticker-map {
+  margin-top: 0.75rem;
+}
+
 .clue-box {
   margin-top: 0.85rem;
   padding: 0.9rem;
@@ -563,10 +609,14 @@ details.help .help-body {
   details.help,
   .field input,
   .word-fields,
+  .net-mode,
   .status,
   .legend,
   .orientation {
     display: none !important;
+  }
+  .sticker-map:not([hidden]) {
+    display: block !important;
   }
   .panel {
     box-shadow: none;

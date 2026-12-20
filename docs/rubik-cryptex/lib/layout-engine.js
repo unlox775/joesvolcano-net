@@ -65,7 +65,9 @@
     return Cube.faceForCenterLetter(letter);
   }
 
-  function validateWords(rawWords) {
+  function validateWords(rawWords, options) {
+    options = options || {};
+    const ignoreDefaultCenters = !!options.ignoreDefaultCenters;
     const words = rawWords.map(normalizeWord).filter(Boolean);
     if (words.length < 1 || words.length > 3) {
       return {
@@ -110,9 +112,11 @@
           };
         }
         seen.add(ch);
-        const cubie = Cube.letterToCubie[ch];
-        if (cubie.type === "center") {
-          centerLetters.push(ch);
+        if (!ignoreDefaultCenters) {
+          const cubie = Cube.letterToCubie[ch];
+          if (cubie.type === "center") {
+            centerLetters.push(ch);
+          }
         }
       }
 
@@ -763,7 +767,18 @@
     return false;
   }
 
-  function findLayout(rawWords) {
+  function annotateLayout(layout, netKind) {
+    layout.netKind = netKind;
+    layout.labeling = Cube.getLabeling();
+    layout.usedLetters = {};
+    (layout.words || []).forEach(function (w) {
+      for (let i = 0; i < w.length; i++) layout.usedLetters[w[i]] = true;
+    });
+    return layout;
+  }
+
+  function findLayoutOnCurrentLabeling(rawWords) {
+    Cube.resetLabeling();
     const validated = validateWords(rawWords);
     if (!validated.ok) {
       return {
@@ -782,7 +797,6 @@
     for (let i = 0; i < faceChoices.length; i++) {
       const faces = faceChoices[i];
 
-      // Honor forced faces from center letters
       let forcedOk = true;
       for (let wi = 0; wi < words.length; wi++) {
         if (forcedFaces[wi] && faces[wi] !== forcedFaces[wi]) {
@@ -828,7 +842,7 @@
       if (result.ok) {
         return {
           ok: true,
-          layout: result,
+          layout: annotateLayout(result, "default"),
           alternativesTried: i + 1,
         };
       }
@@ -845,6 +859,357 @@
       words,
       hints: suggestFixes(words, validated),
       sampleFailures: failures,
+    };
+  }
+
+  function slotKind(local) {
+    if (local === 4) return "center";
+    return local % 2 === 0 ? "corner" : "edge";
+  }
+
+  function deriveTypeRequirements(words, faces, plans) {
+    const letterType = {};
+    const centerLetterForFace = {};
+    for (let wi = 0; wi < words.length; wi++) {
+      const word = words[wi];
+      const face = faces[wi];
+      const plan = plans[wi];
+      for (let si = 0; si < word.length; si++) {
+        const letter = word[si];
+        const kind = slotKind(plan.slots[si]);
+        if (letterType[letter] && letterType[letter] !== kind) {
+          return {
+            ok: false,
+            reason:
+              "Letter " +
+              letter +
+              " would need to be both a " +
+              letterType[letter] +
+              " and a " +
+              kind +
+              " cubie.",
+          };
+        }
+        letterType[letter] = kind;
+        if (kind === "center") {
+          if (centerLetterForFace[face] && centerLetterForFace[face] !== letter) {
+            return {
+              ok: false,
+              reason:
+                "The " +
+                Cube.FACE_COLORS[face].name +
+                " face can have only one center letter.",
+            };
+          }
+          // A center letter is glued to one face — it cannot spell on another face.
+          const facesUsing = [];
+          words.forEach(function (w, idx) {
+            if (w.indexOf(letter) >= 0) facesUsing.push(faces[idx]);
+          });
+          const uniq = Array.from(new Set(facesUsing));
+          if (uniq.length > 1) {
+            return {
+              ok: false,
+              reason:
+                "Center letter " +
+                letter +
+                " cannot be shared across faces.",
+            };
+          }
+          centerLetterForFace[face] = letter;
+        }
+      }
+    }
+
+    let nC = 0,
+      nE = 0,
+      nN = 0;
+    Object.keys(letterType).forEach(function (L) {
+      if (letterType[L] === "center") nC++;
+      else if (letterType[L] === "corner") nN++;
+      else nE++;
+    });
+    if (nC > 6 || nN > 8 || nE > 12) {
+      return {
+        ok: false,
+        reason:
+          "Those words need more " +
+          (nN > 8 ? "corner" : nE > 12 ? "edge" : "center") +
+          " letters than a cube has cubies of that type.",
+      };
+    }
+    return { ok: true, letterType: letterType, centerLetterForFace: centerLetterForFace };
+  }
+
+  function buildCustomLabeling(req) {
+    const def = Cube.getDefaultLabeling();
+    const used = {};
+    const centers = { U: null, R: null, F: null, D: null, L: null, B: null };
+    const corners = new Array(8).fill(null);
+    const edges = new Array(12).fill(null);
+
+    Object.keys(req.centerLetterForFace).forEach(function (face) {
+      const L = req.centerLetterForFace[face];
+      centers[face] = L;
+      used[L] = true;
+    });
+
+    // Place required corner/edge letters, preferring default home indices.
+    Object.keys(req.letterType).forEach(function (L) {
+      if (req.letterType[L] === "corner") {
+        const defIdx = def.corners.indexOf(L);
+        if (defIdx >= 0 && corners[defIdx] == null) {
+          corners[defIdx] = L;
+          used[L] = true;
+        }
+      } else if (req.letterType[L] === "edge") {
+        const defIdx = def.edges.indexOf(L);
+        if (defIdx >= 0 && edges[defIdx] == null) {
+          edges[defIdx] = L;
+          used[L] = true;
+        }
+      }
+    });
+
+    const pendingCorners = Object.keys(req.letterType).filter(function (L) {
+      return req.letterType[L] === "corner" && !used[L];
+    });
+    const pendingEdges = Object.keys(req.letterType).filter(function (L) {
+      return req.letterType[L] === "edge" && !used[L];
+    });
+
+    function fillSlots(arr, pending, pool) {
+      let p = 0;
+      for (let i = 0; i < arr.length; i++) {
+        if (arr[i] != null) continue;
+        if (p < pending.length) {
+          arr[i] = pending[p++];
+          used[arr[i]] = true;
+        }
+      }
+      return p === pending.length;
+    }
+    if (!fillSlots(corners, pendingCorners)) return null;
+    if (!fillSlots(edges, pendingEdges)) return null;
+
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+    const unused = alphabet.filter(function (L) {
+      return !used[L];
+    });
+
+    // Prefer default letters for remaining slots.
+    Cube.FACES.forEach(function (f) {
+      if (centers[f]) return;
+      const pref = def.centers[f];
+      if (unused.indexOf(pref) >= 0) {
+        centers[f] = pref;
+        used[pref] = true;
+        unused.splice(unused.indexOf(pref), 1);
+      }
+    });
+    for (let i = 0; i < 8; i++) {
+      if (corners[i]) continue;
+      const pref = def.corners[i];
+      if (unused.indexOf(pref) >= 0) {
+        corners[i] = pref;
+        used[pref] = true;
+        unused.splice(unused.indexOf(pref), 1);
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      if (edges[i]) continue;
+      const pref = def.edges[i];
+      if (unused.indexOf(pref) >= 0) {
+        edges[i] = pref;
+        used[pref] = true;
+        unused.splice(unused.indexOf(pref), 1);
+      }
+    }
+
+    let u = 0;
+    Cube.FACES.forEach(function (f) {
+      if (!centers[f]) centers[f] = unused[u++];
+    });
+    for (let i = 0; i < 8; i++) {
+      if (!corners[i]) corners[i] = unused[u++];
+    }
+    for (let i = 0; i < 12; i++) {
+      if (!edges[i]) edges[i] = unused[u++];
+    }
+    if (u !== unused.length) return null;
+    return { centers: centers, corners: corners, edges: edges };
+  }
+
+  function findCustomLayout(rawWords) {
+    const validated = validateWords(rawWords, { ignoreDefaultCenters: true });
+    if (!validated.ok) {
+      return {
+        ok: false,
+        error: validated.error,
+        conflictLetters: validated.conflictLetters || [],
+        words: validated.words || [],
+      };
+    }
+    const words = validated.words;
+    const faceChoices = chooseFaces(words.length);
+    let bestFail = null;
+    let sharedFail = null;
+    let positionFail = null;
+    let sawAdjacentFaces = false;
+
+    for (let fi = 0; fi < faceChoices.length; fi++) {
+      const faces = faceChoices[fi];
+
+      // Shared non-center letters need adjacent faces. We don't yet know types,
+      // but a letter appearing on 3 faces must be a corner; appearing on 2 needs adjacency.
+      let adjOk = true;
+      const letterFaces = {};
+      words.forEach(function (w, wi) {
+        for (let j = 0; j < w.length; j++) {
+          const L = w[j];
+          if (!letterFaces[L]) letterFaces[L] = new Set();
+          letterFaces[L].add(faces[wi]);
+        }
+      });
+      Object.keys(letterFaces).forEach(function (L) {
+        const fs = Array.from(letterFaces[L]);
+        if (fs.length === 2 && !Cube.facesAdjacent(fs[0], fs[1])) adjOk = false;
+        if (fs.length === 3) {
+          if (
+            !Cube.facesAdjacent(fs[0], fs[1]) ||
+            !Cube.facesAdjacent(fs[0], fs[2]) ||
+            !Cube.facesAdjacent(fs[1], fs[2])
+          ) {
+            adjOk = false;
+          }
+        }
+        if (fs.length > 3) adjOk = false;
+      });
+      if (!adjOk) {
+        if (!sawAdjacentFaces) {
+          bestFail = {
+            reason:
+              "Shared letters require the words to be on adjacent faces (meeting at an edge or corner).",
+          };
+        }
+        continue;
+      }
+      sawAdjacentFaces = true;
+
+      const planLists = words.map(function (w) {
+        return Cube.enumerateReadingPlans(w.length);
+      });
+
+      function rec(wi, chosen) {
+        if (wi === words.length) {
+          const req = deriveTypeRequirements(words, faces, chosen);
+          if (!req.ok) {
+            bestFail = req;
+            return null;
+          }
+          const labeling = buildCustomLabeling(req);
+          if (!labeling) {
+            bestFail = { reason: "Could not assign a custom A–Z cubie map." };
+            return null;
+          }
+          Cube.applyLabeling(labeling);
+          const placed = tryPlacementWithPlans(words, faces, chosen);
+          if (placed.ok) return placed;
+          const why = placed.reason || "";
+          if (/Shared letter|more than two faces/i.test(why)) {
+            sharedFail = placed;
+          } else if (/cubie position/i.test(why)) {
+            positionFail = placed;
+          }
+          bestFail = placed;
+          Cube.resetLabeling();
+          return null;
+        }
+        for (let p = 0; p < planLists[wi].length; p++) {
+          chosen.push(planLists[wi][p]);
+          const hit = rec(wi + 1, chosen);
+          if (hit) return hit;
+          chosen.pop();
+        }
+        return null;
+      }
+
+      const hit = rec(0, []);
+      if (hit) {
+        const netKind = Cube.isDefaultLabeling() ? "default" : "custom";
+        return {
+          ok: true,
+          layout: annotateLayout(hit, netKind),
+          alternativesTried: fi + 1,
+        };
+      }
+    }
+
+    Cube.resetLabeling();
+    const detail = sharedFail || positionFail || bestFail;
+    let error =
+      (detail && (detail.reason || detail.error)) ||
+      "No custom A–Z sticker net can spell those words in strict left→right / top→bottom order on a physical cube.";
+    if (sawAdjacentFaces && words.length > 1) {
+      const shared = [];
+      const owners = {};
+      words.forEach(function (w) {
+        for (let i = 0; i < w.length; i++) {
+          const L = w[i];
+          if (!owners[L]) owners[L] = 0;
+          owners[L]++;
+        }
+      });
+      Object.keys(owners).forEach(function (L) {
+        if (owners[L] > 1) shared.push(L);
+      });
+      error =
+        "Even with a rearranged A–Z net, " +
+        (shared.length
+          ? "shared letter" +
+            (shared.length > 1 ? "s " : " ") +
+            shared.join(", ") +
+            " cannot sit on the same edge/corner cubie"
+          : "those words cannot be placed") +
+        " while every word is read strictly left→right / top→bottom. " +
+        error;
+    }
+    return {
+      ok: false,
+      error: error,
+      words: words,
+      hints: [
+        "Each word still needs unique letters, and shared letters must sit on adjacent faces.",
+        "A cube has 6 centers, 8 corners, and 12 edges — the custom net assigns letters to those cubie types so each reading slot matches.",
+      ],
+    };
+  }
+
+  function findLayout(rawWords, options) {
+    options = options || {};
+    const mode = options.netMode || "default";
+    Cube.resetLabeling();
+
+    if (mode === "custom") {
+      return findCustomLayout(rawWords);
+    }
+
+    const def = findLayoutOnCurrentLabeling(rawWords);
+    if (def.ok) return def;
+    if (mode === "default") return def;
+
+    // auto: fall back to a rearranged custom net
+    const custom = findCustomLayout(rawWords);
+    if (custom.ok) return custom;
+    // Prefer the custom-mode explanation when default failed; keep default error if custom
+    // also failed for a structural reason already reported.
+    return {
+      ok: false,
+      error: custom.error || def.error,
+      conflictLetters: custom.conflictLetters || def.conflictLetters || [],
+      words: custom.words || def.words || [],
+      hints: custom.hints || def.hints,
+      defaultError: def.error,
     };
   }
 
@@ -889,6 +1254,7 @@
     normalizeWord,
     validateWords,
     findLayout,
+    findCustomLayout,
     tryPlacement,
     plansForWordOnFace,
     explainNoPlan,

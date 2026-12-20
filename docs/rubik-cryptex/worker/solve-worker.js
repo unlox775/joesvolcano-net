@@ -29,6 +29,7 @@ self.onmessage = function (event) {
         maxBfsDepth: data.maxBfsDepth != null ? data.maxBfsDepth : 8,
         preferShort: true,
         Cube: Cube,
+        netMode: data.netMode || "auto",
       });
       self.postMessage({ cmd: "generate", requestId: data.requestId, result: result });
       return;

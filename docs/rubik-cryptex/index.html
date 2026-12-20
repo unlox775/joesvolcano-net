@@ -34,42 +34,19 @@
         <section class="panel">
           <h2>Cube net <span style="font-weight:500;font-size:0.85em;color:#5a6a60">(tracks player after solve)</span></h2>
           <p class="lede">
-            Hold <strong>White (J) on top</strong>, <strong>Orange (V) in
+            Hold <strong>White on top</strong>, <strong>Orange in
             front</strong>. Each of the 26 cubies has one letter on every
             visible sticker. Centers never move between faces.
             Words always read <strong>strictly left→right, top→bottom</strong>
             from any starting square (not only top-left), and
             <strong>the center sticker may or may not be skipped</strong>.
-            Before you generate a clue, this net shows the solved A–Z sticker
-            layout.
+            The default net uses centers J/Q/V/X/Z/K. If your words need a
+            different cubie map, the page can rearrange A–Z and show the
+            custom sticker net to print.
           </p>
 
-          <div class="orientation">
-            <span class="pill"
-              ><span class="swatch" style="background: #f5f5f5"></span> U White
-              · J</span
-            >
-            <span class="pill"
-              ><span class="swatch" style="background: #f0862a"></span> F Orange
-              · V</span
-            >
-            <span class="pill"
-              ><span class="swatch" style="background: #2e8b57"></span> R Green
-              · Q</span
-            >
-            <span class="pill"
-              ><span class="swatch" style="background: #d94040"></span> B Red ·
-              K</span
-            >
-            <span class="pill"
-              ><span class="swatch" style="background: #2f6fed"></span> L Blue ·
-              Z</span
-            >
-            <span class="pill"
-              ><span class="swatch" style="background: #f5d76e"></span> D Yellow
-              · X</span
-            >
-          </div>
+          <div class="orientation" id="orientation-pills"></div>
+          <p class="net-badge" id="net-badge">Default A–Z Net</p>
 
           <div class="net-wrap">
             <div class="cube-net" id="cube-net" aria-label="Cube net with A–Z labels"></div>
@@ -85,7 +62,7 @@
               <code class="face-diagram">_ _ _ / _ 1 2 / 3 4 5</code>). The
               preview numbers the exact path (1, 2, 3…).
             </div>
-            <div>
+            <div id="letter-roles">
               <strong>Corners</strong>
               <code>B C F O P T U W</code> · <strong>Edges</strong>
               <code>A D E G H I L M N R S Y</code> ·
@@ -101,11 +78,24 @@
           <p class="lede">
             1–3 words, letters A–Z. No repeated letter inside a single word.
             Shared letters across words are placed on the shared cubie between
-            faces when possible. Center letters (J/Q/V/X/Z/K) are allowed when
-            a contiguous include-center window places them on that face’s
-            center (e.g. <code>KITE</code> on Red:
-            <code>_ _ _ / _ K I / T E _</code>).
+            faces when possible. On the default net, center letters
+            (J/Q/V/X/Z/K) are allowed when a contiguous include-center window
+            places them on that face’s center (e.g. <code>KITE</code> on Red:
+            <code class="face-diagram">_ _ _ / _ K I / T E _</code>).
+            Words that do not fit the default map, such as <code>ZEBRA</code>,
+            can use a custom rearranged A–Z net.
           </p>
+
+          <div class="field net-mode">
+            <label for="net-mode">A–Z sticker net</label>
+            <select id="net-mode">
+              <option value="auto" selected>
+                Default net (auto-rearrange if needed)
+              </option>
+              <option value="default">Default net only</option>
+              <option value="custom">Always optimize custom net</option>
+            </select>
+          </div>
 
           <div class="word-fields">
             <div class="field">
@@ -175,6 +165,14 @@
 
             <h2 class="print-only">Printable clue</h2>
             <pre class="clue-box" id="clue-text"></pre>
+            <div class="sticker-map" id="sticker-map" hidden>
+              <h2>Printable A–Z sticker map</h2>
+              <p class="lede">
+                Sticker the solved cube to match this net before scrambling.
+                Highlighted cubies are the letters used by your words.
+              </p>
+              <pre class="clue-box" id="sticker-map-text"></pre>
+            </div>
           </div>
         </section>
       </div>
@@ -203,6 +201,14 @@
             (<code>cubejs</code>, MIT) running in a Web Worker. Every algorithm
             is replayed from the solved cube to confirm the target face(s) spell
             your word(s).
+          </p>
+          <p>
+            The default A–Z net is kept whenever the words already fit it.
+            Otherwise, or if you choose <em>Always optimize custom net</em>,
+            the engine reassigns which letters are centers, corners, and edges
+            so each word can be read in strict left→right / top→bottom order.
+            Duplicate letters inside one word are still impossible, and shared
+            letters must still land on one physical edge or corner.
           </p>
           <p>
             Sticker a physical cube to match the net above, scramble with the

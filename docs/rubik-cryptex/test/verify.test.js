@@ -25,12 +25,40 @@ const t0 = Date.now();
 CubeJS.initSolver();
 console.log("Solver ready in " + (Date.now() - t0) + "ms\n");
 
-function generate(words, bfsDepth) {
+function generate(words, bfsDepth, netMode) {
+  Cube.resetLabeling();
   return Solver.generate(words, Layout, {
     maxBfsDepth: bfsDepth == null ? 8 : bfsDepth,
     preferShort: true,
     Cube: CubeJS,
+    netMode: netMode || "default",
   });
+}
+
+function slotsAreStrictForward(slots) {
+  for (let i = 1; i < slots.length; i++) {
+    if (!(slots[i] > slots[i - 1])) return false;
+  }
+  return true;
+}
+
+function forwardSimOnLayout(r) {
+  Cube.applyLabeling(r.layout.labeling);
+  const state = Cube.identityState();
+  Cube.applyAlgorithm(state, r.solution.algorithm);
+  r.layout.assignments.forEach(function (a) {
+    assert.ok(
+      Cube.faceSpellsWord(state, a),
+      r.layout.words.join("+") + " face " + a.face + " should spell " + a.word
+    );
+    assert.strictEqual(Cube.readFaceWord(state, a.face, a.slots), a.word);
+    assert.ok(slotsAreStrictForward(a.slots), a.word + " slots must be strict L→R/T→B");
+  });
+  const js = new CubeJS();
+  if (r.solution.algorithm) js.move(r.solution.algorithm);
+  assert.deepStrictEqual(js.cp, state.cp);
+  assert.deepStrictEqual(js.ep, state.ep);
+  Cube.resetLabeling();
 }
 
 console.log("1) Move model matches cubejs");
@@ -283,6 +311,98 @@ console.log("\n9) Labeling covers A–Z exactly once");
   assert.strictEqual(letters.length, 26);
   assert.strictEqual(new Set(letters).size, 26);
   ok("26 unique cubie letters");
+})();
+
+console.log("\n10) Custom rearranged A–Z sticker net");
+(function () {
+  const fabricAuto = generate(["FABRIC"], 8, "auto");
+  assert.ok(fabricAuto.ok, fabricAuto.error);
+  assert.strictEqual(fabricAuto.layout.netKind, "default");
+  assert.ok(Cube.isDefaultLabeling(fabricAuto.layout.labeling));
+  ok("FABRIC stays on the Default A–Z Net in auto mode");
+
+  const zebraDefault = Layout.findLayout(["ZEBRA"], { netMode: "default" });
+  assert.strictEqual(zebraDefault.ok, false);
+  ok("ZEBRA still rejected on Default net only");
+
+  const zebra = generate(["ZEBRA"], 8, "auto");
+  assert.ok(zebra.ok, zebra.error);
+  assert.strictEqual(zebra.layout.netKind, "custom");
+  assert.ok(zebra.solution.verification.ok, "ZEBRA self-verify");
+  const za = zebra.layout.assignments[0];
+  assert.ok(slotsAreStrictForward(za.slots), "ZEBRA strict forward slots");
+  const centerStart =
+    za.mode === "include-center" &&
+    za.start === 4 &&
+    za.slots.join(",") === "4,5,6,7,8";
+  const topLeft =
+    za.start === 0 && za.slots[0] === 0;
+  assert.ok(
+    centerStart || topLeft,
+    "ZEBRA must use center-start _ _ _ / _ Z E / B R A or top-left L→R"
+  );
+  forwardSimOnLayout(zebra);
+  ok(
+    "ZEBRA solves on a custom net (" +
+      za.modeLabel +
+      ", slots " +
+      za.slots.join(",") +
+      ") and forward-simulates"
+  );
+
+  ["PIANO", "OVEN", "SINK", "FRIDGE", "FUTON"].forEach(function (word) {
+    const def = Layout.findLayout([word], { netMode: "default" });
+    assert.strictEqual(def.ok, false, word + " should fail the default net");
+    const r = generate([word], 8, "auto");
+    assert.ok(r.ok, word + ": " + (r.error || ""));
+    assert.strictEqual(r.layout.netKind, "custom");
+    assert.ok(r.solution.verification.ok, word + " self-verify");
+    forwardSimOnLayout(r);
+    ok(word + " solves on a custom net and forward-simulates");
+  });
+
+  [
+    ["PIANO", "SINK"],
+    ["PIANO", "OVEN"],
+    ["SINK", "OVEN"],
+    ["UNDER", "SINK", "MAT"],
+  ].forEach(function (words) {
+    const r = generate(words, 8, "auto");
+    assert.ok(r.ok, words.join("+") + ": " + (r.error || ""));
+    assert.strictEqual(r.layout.netKind, "custom");
+    assert.ok(r.solution.verification.ok, words.join("+") + " self-verify");
+    forwardSimOnLayout(r);
+    ok(words.join("+") + " solves on a custom net and forward-simulates");
+  });
+
+  // These triples share a letter across three faces, but no strict L→R/T→B
+  // windows put that shared cubie on one physical edge/corner.
+  [
+    ["PIANO", "SINK", "OVEN"],
+    ["CAM", "BAG", "PIANO"],
+  ].forEach(function (words) {
+    const r = Layout.findLayout(words, { netMode: "auto" });
+    assert.strictEqual(r.ok, false, words.join("+") + " should be rejected");
+    assert.match(r.error, /rearranged A–Z net/i);
+    assert.match(r.error, /shared letter/i);
+    assert.match(r.error, /left→right/i);
+    ok(words.join("+") + " honestly rejected (impossible shared-letter geometry)");
+  });
+
+  ["PIZZA", "DOOR", "NOOK"].forEach(function (word) {
+    const r = Layout.findLayout([word], { netMode: "auto" });
+    assert.strictEqual(r.ok, false);
+    assert.match(r.error, /repeats the letter/i);
+    ok(word + " still rejected (duplicate letter) in auto/custom mode");
+  });
+
+  const customOnly = generate(["FABRIC"], 8, "custom");
+  assert.ok(customOnly.ok, customOnly.error);
+  assert.ok(customOnly.solution.verification.ok);
+  forwardSimOnLayout(customOnly);
+  ok("Always-optimize custom mode still solves FABRIC");
+
+  Cube.resetLabeling();
 })();
 
 console.log("\nAll " + passed + " checks passed.");

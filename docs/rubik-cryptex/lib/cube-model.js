@@ -31,6 +31,14 @@
    * match the face reading pattern: corner, edge, corner, edge, edge, corner, …
    * Stickering guide is shown on the page net.
    */
+  const DEFAULT_CENTER_LETTERS = {
+    U: "J",
+    R: "Q",
+    F: "V",
+    D: "X",
+    L: "Z",
+    B: "K",
+  };
   const CENTER_LETTERS = {
     U: "J",
     R: "Q",
@@ -60,8 +68,8 @@
 
   // Corners: B C F O P T U W  |  Edges: A D E G H I L M N R S Y
   // Chosen so FABRIC / CLOSET match reading pattern C-E-C-E-E-C.
-  const CORNER_LETTERS = ["B", "C", "F", "O", "P", "T", "U", "W"];
-  const EDGE_LETTERS = [
+  const DEFAULT_CORNER_LETTERS = ["B", "C", "F", "O", "P", "T", "U", "W"];
+  const DEFAULT_EDGE_LETTERS = [
     "A",
     "D",
     "E",
@@ -75,24 +83,97 @@
     "S",
     "Y",
   ];
+  const CORNER_LETTERS = DEFAULT_CORNER_LETTERS.slice();
+  const EDGE_LETTERS = DEFAULT_EDGE_LETTERS.slice();
 
   const letterToCubie = {};
-  FACES.forEach(function (f) {
-    letterToCubie[CENTER_LETTERS[f]] = { type: "center", face: f, index: FACE_INDEX[f] };
-  });
-  CORNER_LETTERS.forEach(function (L, i) {
-    letterToCubie[L] = { type: "corner", index: i, name: CORNER_NAMES[i] };
-  });
-  EDGE_LETTERS.forEach(function (L, i) {
-    letterToCubie[L] = { type: "edge", index: i, name: EDGE_NAMES[i] };
-  });
-
   const ALL_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
-  ALL_LETTERS.forEach(function (L) {
-    if (!letterToCubie[L]) {
-      throw new Error("Labeling missing letter " + L);
+
+  function rebuildLetterMap() {
+    ALL_LETTERS.forEach(function (L) {
+      delete letterToCubie[L];
+    });
+    FACES.forEach(function (f) {
+      letterToCubie[CENTER_LETTERS[f]] = {
+        type: "center",
+        face: f,
+        index: FACE_INDEX[f],
+      };
+    });
+    CORNER_LETTERS.forEach(function (L, i) {
+      letterToCubie[L] = { type: "corner", index: i, name: CORNER_NAMES[i] };
+    });
+    EDGE_LETTERS.forEach(function (L, i) {
+      letterToCubie[L] = { type: "edge", index: i, name: EDGE_NAMES[i] };
+    });
+    ALL_LETTERS.forEach(function (L) {
+      if (!letterToCubie[L]) {
+        throw new Error("Labeling missing letter " + L);
+      }
+    });
+  }
+  rebuildLetterMap();
+
+  function getDefaultLabeling() {
+    return {
+      centers: {
+        U: DEFAULT_CENTER_LETTERS.U,
+        R: DEFAULT_CENTER_LETTERS.R,
+        F: DEFAULT_CENTER_LETTERS.F,
+        D: DEFAULT_CENTER_LETTERS.D,
+        L: DEFAULT_CENTER_LETTERS.L,
+        B: DEFAULT_CENTER_LETTERS.B,
+      },
+      corners: DEFAULT_CORNER_LETTERS.slice(),
+      edges: DEFAULT_EDGE_LETTERS.slice(),
+    };
+  }
+
+  function getLabeling() {
+    return {
+      centers: {
+        U: CENTER_LETTERS.U,
+        R: CENTER_LETTERS.R,
+        F: CENTER_LETTERS.F,
+        D: CENTER_LETTERS.D,
+        L: CENTER_LETTERS.L,
+        B: CENTER_LETTERS.B,
+      },
+      corners: CORNER_LETTERS.slice(),
+      edges: EDGE_LETTERS.slice(),
+    };
+  }
+
+  function labelingEquals(a, b) {
+    if (!a || !b) return false;
+    for (let i = 0; i < FACES.length; i++) {
+      if (a.centers[FACES[i]] !== b.centers[FACES[i]]) return false;
     }
-  });
+    for (let i = 0; i < 8; i++) if (a.corners[i] !== b.corners[i]) return false;
+    for (let i = 0; i < 12; i++) if (a.edges[i] !== b.edges[i]) return false;
+    return true;
+  }
+
+  function isDefaultLabeling(lab) {
+    return labelingEquals(lab || getLabeling(), getDefaultLabeling());
+  }
+
+  function applyLabeling(lab) {
+    if (!lab || !lab.centers || !lab.corners || !lab.edges) {
+      throw new Error("Invalid labeling");
+    }
+    FACES.forEach(function (f) {
+      CENTER_LETTERS[f] = lab.centers[f];
+    });
+    for (let i = 0; i < 8; i++) CORNER_LETTERS[i] = lab.corners[i];
+    for (let i = 0; i < 12; i++) EDGE_LETTERS[i] = lab.edges[i];
+    rebuildLetterMap();
+    return getLabeling();
+  }
+
+  function resetLabeling() {
+    return applyLabeling(getDefaultLabeling());
+  }
 
   /** Global facelet index → {type, index|face} for the solved cubie that owns it. */
   // Built from cubejs facelet tables (same geometry).
@@ -585,7 +666,12 @@
       fullSlots: FULL_SLOTS.slice(),
       maxWordLen: MAX_WORD_LEN,
       startingOrientation:
-        "Hold the cube with White (J) on top and Orange (V) in front.",
+        "Hold the cube with White (" +
+        CENTER_LETTERS.U +
+        ") on top and Orange (" +
+        CENTER_LETTERS.F +
+        ") in front.",
+      netKind: isDefaultLabeling() ? "default" : "custom",
     };
   }
 
@@ -628,5 +714,11 @@
     positionKey,
     labelingGuide,
     MOVE_TABLE,
+    getDefaultLabeling,
+    getLabeling,
+    applyLabeling,
+    resetLabeling,
+    isDefaultLabeling,
+    labelingEquals,
   };
 });
