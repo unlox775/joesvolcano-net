@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<!--
+  Tizen Browser Stress Test (joesvolcano.net/tizen.html)
+
+  Purpose: Run for hours/days on a Samsung Family Hub fridge browser to observe
+  stability, memory, jank, and touch behavior. Zero network calls — all signal is local.
+
+  How to read a fridge photo:
+  - Uptime climbing = page stayed loaded; sudden drop = reload.
+  - Used heap flat vs climbing (especially with DOM churn ON) = leak vs healthy teardown.
+  - Sparkline trend: flat line good; stair-step up = leak; sawtooth = GC.
+  - Tick jank max drift: spikes = CPU starvation or long GC.
+  - FPS min: sustained low FPS = rendering struggle.
+  - Reload counter: counts every load; compares to auto-reload strategy.
+  - Event log: last errors, visibility, online/offline, reload markers.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tizen Browser Stress Test</title>
+  <link rel="icon" href="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      font-size: clamp(18px, 2.4vw, 28px);
+      -webkit-text-size-adjust: 100%;
+    }
+    body {
+      margin: 0;
+      padding: 0.6rem 0.75rem 0.5rem;
+      min-height: 100vh;
+      background: #0a0e14;
+      color: #e8eef4;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.35;
+    }
+    h1 {
+      margin: 0 0 0.25rem;
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: #7dd3fc;
+    }
+    .sub {
+      font-size: 0.72rem;
+      color: #94a3b8;
+      margin-bottom: 0.5rem;
+    }
+    .card {
+      background: #121a24;
+      border: 2px solid #2a3a4d;
+      border-radius: 10px;
+      padding: 0.5rem 0.65rem;
+      margin-bottom: 0.45rem;
+    }
+    .card h2 {
+      margin: 0 0 0.35rem;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #fbbf24;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.15rem 0.5rem;
+      padding: 0.12rem 0;
+      border-bottom: 1px solid #1e2936;
+    }
+    .row:last-child { border-bottom: none; }
+    .label {
+      color: #94a3b8;
+      font-size: 0.78rem;
+      flex: 1 1 40%;
+    }
+    .value {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      flex: 1 1 55%;
+      color: #f1f5f9;
+      word-break: break-all;
+    }
+    .value.warn { color: #fb923c; }
+    .value.bad { color: #f87171; }
+    .value.ok { color: #4ade80; }
+    canvas#heapSpark {
+      width: 100%;
+      height: 72px;
+      display: block;
+      background: #0a0e14;
+      border-radius: 6px;
+      border: 1px solid #334155;
+    }
+    #eventLog {
+      font-size: 0.65rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #cbd5e1;
+      min-height: 4.5em;
+    }
+    #eventLog div {
+      padding: 0.15rem 0;
+      border-bottom: 1px dashed #253040;
+    }
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+    .ctrl-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    button, .btn {
+      font: inherit;
+      font-weight: 700;
+      padding: 0.45rem 0.75rem;
+      border-radius: 8px;
+      border: 2px solid #475569;
+      background: #1e293b;
+      color: #f8fafc;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button:active, .btn:active { background: #334155; }
+    button.on { border-color: #22c55e; background: #14532d; }
+    label.chk {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.8rem;
+      color: #e2e8f0;
+    }
+    input[type="checkbox"] {
+      width: 1.25rem;
+      height: 1.25rem;
+      accent-color: #22c55e;
+    }
+    input[type="number"] {
+      width: 4.5rem;
+      font: inherit;
+      padding: 0.35rem;
+      border-radius: 6px;
+      border: 2px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    #touchPad {
+      min-height: 140px;
+      background: #0a0e14;
+      border: 2px dashed #3b82f6;
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      color: #93c5fd;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #touchPad .big {
+      font-size: 2rem;
+      font-weight: 800;
+      color: #60a5fa;
+      line-height: 1.1;
+    }
+    footer {
+      margin-top: 0.35rem;
+      font-size: 0.62rem;
+      color: #64748b;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Tizen Browser Stress Test</h1>
+    <p class="sub">Build: 2026-12-30T08:58:00Z — portrait ~1080×1920 target</p>
+  </header>
+
+  <section class="card" aria-label="Live statistics">
+    <h2>Live stats</h2>
+    <div class="row"><span class="label">Wall clock</span><span class="value" id="statClock">—</span></div>
+    <div class="row"><span class="label">Page uptime</span><span class="value ok" id="statUptime">—</span></div>
+    <div class="row"><span class="label">JS heap (used / total / limit MB)</span><span class="value" id="statHeap">—</span></div>
+    <div class="row"><span class="label">Peak used heap (MB)</span><span class="value" id="statHeapPeak">—</span></div>
+    <div class="row"><span class="label">FPS (current / min)</span><span class="value" id="statFps">—</span></div>
+    <div class="row"><span class="label">Tick jank (last / max ms)</span><span class="value" id="statJank">—</span></div>
+    <div class="row"><span class="label">Long tasks (count / blocking ms)</span><span class="value" id="statLongtask">—</span></div>
+    <div class="row"><span class="label">DOM nodes</span><span class="value" id="statDom">—</span></div>
+    <div class="row"><span class="label">Reload count / localStorage</span><span class="value" id="statReload">—</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Heap trend (sparkline)</h2>
+    <canvas id="heapSpark" width="600" height="72" aria-label="Used JS heap over time"></canvas>
+  </section>
+
+  <section class="card">
+    <h2>Event log (last 8)</h2>
+    <div id="eventLog"></div>
+  </section>
+
+  <section class="card">
+    <h2>Controls</h2>
+    <div class="controls">
+      <div class="ctrl-row">
+        <button type="button" id="btnChurn" aria-pressed="false">DOM churn: OFF</button>
+        <span class="value" id="churnCycles" style="font-size:0.8rem">Cycles: 0</span>
+      </div>
+      <div class="ctrl-row">
+        <label class="chk"><input type="checkbox" id="chkAutoReload"> Auto-reload</label>
+        <label class="chk">Every <input type="number" id="inpReloadMin" min="1" max="1440" value="30"> min</label>
+      </div>
+      <div class="ctrl-row">
+        <button type="button" id="btnReset">Reset stats</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Multi-touch pad</h2>
+    <div id="touchPad">
+      <div class="big" id="touchCount">0</div>
+      <div id="touchDetail">Touch here (touch events)</div>
+    </div>
+  </section>
+
+  <footer>Zero network requests — stats only from this page and the host browser.</footer>
+
+  <div id="churnHost" style="display:none" aria-hidden="true"></div>
+
+  <script>
+(function () {
+  'use strict';
+
+  var BUILD_MARK = '2026-12-30T08:58:00Z';
+  var LS_RELOAD_KEY = 'tizenStressReloadCount';
+  var LS_HEAP_LOG_KEY = 'tizenStressHeapAtReload';
+  var SPARK_SAMPLES = 120;
+  var EVENT_MAX = 8;
+
+  var loadTime = Date.now();
+  var state = {
+    peakHeapMb: null,
+    minFps: null,
+    maxJankMs: 0,
+    lastJankMs: 0,
+    longtaskCount: 0,
+    longtaskBlockingMs: 0,
+    longtaskSupported: false,
+    churnOn: false,
+    churnCycles: 0,
+    reloadCount: 0,
+    lsOk: false,
+    fps: null,
+    heapHistory: [],
+    events: [],
+    autoReloadTimer: null
+  };
+
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+  function fmtHMS(ms) {
+    if (ms < 0 || !isFinite(ms)) return 'n/a';
+    var s = Math.floor(ms / 1000);
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    s = s % 60;
+    return pad2(h) + ':' + pad2(m) + ':' + pad2(s);
+  }
+
+  function $(id) { return document.getElementById(id); }
+
+  function safeText(el, text) {
+    if (el) el.textContent = text == null ? 'n/a' : String(text);
+  }
+
+  function logEvent(msg) {
+    try {
+      var ts = new Date();
+      var line = pad2(ts.getHours()) + ':' + pad2(ts.getMinutes()) + ':' + pad2(ts.getSeconds()) + ' ' + msg;
+      state.events.unshift(line);
+      if (state.events.length > EVENT_MAX) state.events.length = EVENT_MAX;
+      renderEventLog();
+    } catch (e) { /* noop */ }
+  }
+
+  function renderEventLog() {
+    var box = $('eventLog');
+    if (!box) return;
+    try {
+      box.textContent = '';
+      var i;
+      for (i = 0; i < state.events.length; i++) {
+        var d = document.createElement('div');
+        d.textContent = state.events[i];
+        box.appendChild(d);
+      }
+      if (!state.events.length) {
+        var empty = document.createElement('div');
+        empty.textContent = '(no events yet)';
+        box.appendChild(empty);
+      }
+    } catch (e) { /* noop */ }
+  }
+
+  function initLocalStorage() {
+    state.lsOk = false;
+    state.reloadCount = 0;
+    try {
+      if (typeof localStorage === 'undefined') return;
+      var testKey = '__tizenStressLsTest';
+      localStorage.setItem(testKey, '1');
+      localStorage.removeItem(testKey);
+      state.lsOk = true;
+      var prev = parseInt(localStorage.getItem(LS_RELOAD_KEY) || '0', 10);
+      if (!isFinite(prev) || prev < 0) prev = 0;
+      state.reloadCount = prev + 1;
+      localStorage.setItem(LS_RELOAD_KEY, String(state.reloadCount));
+      logEvent('load #' + state.reloadCount);
+    } catch (e) {
+      logEvent('localStorage unavailable');
+    }
+  }
+
+  function readHeapMb() {
+    try {
+      var perf = typeof performance !== 'undefined' ? performance : null;
+      if (!perf || !perf.memory) return null;
+      var used = perf.memory.usedJSHeapSize;
+      var total = perf.memory.totalJSHeapSize;
+      var limit = perf.memory.jsHeapSizeLimit;
+      if (!isFinite(used)) return null;
+      return {
+        used: used / 1048576,
+        total: total / 1048576,
+        limit: limit / 1048576
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function pushHeapSample(mb) {
+    if (mb == null || !isFinite(mb)) return;
+    state.heapHistory.push(mb);
+    while (state.heapHistory.length > SPARK_SAMPLES) state.heapHistory.shift();
+    if (state.peakHeapMb == null || mb > state.peakHeapMb) state.peakHeapMb = mb;
+  }
+
+  function drawSparkline() {
+    var c = $('heapSpark');
+    if (!c || !c.getContext) return;
+    var ctx;
+    try {
+      ctx = c.getContext('2d');
+    } catch (e) {
+      return;
+    }
+    var w = c.width;
+    var h = c.height;
+    ctx.fillStyle = '#0a0e14';
+    ctx.fillRect(0, 0, w, h);
+    var data = state.heapHistory;
+    if (!data.length) {
+      ctx.fillStyle = '#475569';
+      ctx.font = '14px sans-serif';
+      ctx.fillText('no heap data', 8, h / 2 + 5);
+      return;
+    }
+    var min = data[0];
+    var max = data[0];
+    var i;
+    for (i = 1; i < data.length; i++) {
+      if (data[i] < min) min = data[i];
+      if (data[i] > max) max = data[i];
+    }
+    var pad = 4;
+    var range = max - min;
+    if (range < 0.5) range = 0.5;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (i = 0; i < data.length; i++) {
+      var x = pad + (i / Math.max(1, data.length - 1)) * (w - pad * 2);
+      var y = h - pad - ((data[i] - min) / range) * (h - pad * 2);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#64748b';
+    ctx.font = '11px sans-serif';
+    ctx.fillText(min.toFixed(1) + '–' + max.toFixed(1) + ' MB', pad, 12);
+  }
+
+  /* FPS via rAF */
+  var fpsFrames = 0;
+  var fpsLastTime = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+  var rafSupported = typeof requestAnimationFrame === 'function';
+
+  function fpsLoop(now) {
+    try {
+      if (!rafSupported) return;
+      fpsFrames++;
+      var elapsed = now - fpsLastTime;
+      if (elapsed >= 1000) {
+        var currentFps = Math.round((fpsFrames * 1000) / elapsed);
+        state.fps = currentFps;
+        if (state.minFps == null || currentFps < state.minFps) state.minFps = currentFps;
+        fpsFrames = 0;
+        fpsLastTime = now;
+      }
+      requestAnimationFrame(fpsLoop);
+    } catch (e) { /* noop */ }
+  }
+
+  if (rafSupported) {
+    try { requestAnimationFrame(fpsLoop); } catch (e) { rafSupported = false; }
+  }
+
+  /* Tick jank: 1s interval drift */
+  var tickExpected = Date.now();
+  var tickIntervalId = null;
+  try {
+    tickIntervalId = setInterval(function () {
+      try {
+        var now = Date.now();
+        var drift = Math.abs(now - tickExpected - 1000);
+        state.lastJankMs = Math.round(drift);
+        if (drift > state.maxJankMs) state.maxJankMs = Math.round(drift);
+        tickExpected = now;
+      } catch (e) { /* noop */ }
+    }, 1000);
+  } catch (e) { /* noop */ }
+
+  /* Long tasks observer */
+  function initLongTaskObserver() {
+    try {
+      if (typeof PerformanceObserver === 'undefined') return;
+      var types = PerformanceObserver.supportedEntryTypes;
+      if (!types || types.indexOf('longtask') === -1) return;
+      state.longtaskSupported = true;
+      var obs = new PerformanceObserver(function (list) {
+        try {
+          var entries = list.getEntries();
+          var j;
+          for (j = 0; j < entries.length; j++) {
+            state.longtaskCount++;
+            var dur = entries[j].duration;
+            if (isFinite(dur)) state.longtaskBlockingMs += dur;
+          }
+        } catch (e) { /* noop */ }
+      });
+      obs.observe({ entryTypes: ['longtask'] });
+    } catch (e) {
+      /* unsupported */
+    }
+  }
+  initLongTaskObserver();
+
+  /* DOM churn */
+  var churnTimer = null;
+  var churnHost = $('churnHost');
+
+  function churnOnce() {
+    if (!churnHost) return;
+    try {
+      churnHost.textContent = '';
+      var frag = document.createDocumentFragment();
+      var k;
+      for (k = 0; k < 500; k++) {
+        var el = document.createElement('div');
+        el.className = 'churn-node';
+        el.textContent = 'n' + k;
+        frag.appendChild(el);
+      }
+      churnHost.appendChild(frag);
+      churnHost.textContent = '';
+      state.churnCycles++;
+    } catch (e) { /* noop */ }
+  }
+
+  function setChurn(on) {
+    state.churnOn = !!on;
+    var btn = $('btnChurn');
+    if (btn) {
+      btn.classList.toggle('on', state.churnOn);
+      btn.setAttribute('aria-pressed', state.churnOn ? 'true' : 'false');
+      btn.textContent = state.churnOn ? 'DOM churn: ON' : 'DOM churn: OFF';
+    }
+    try {
+      if (churnTimer) clearInterval(churnTimer);
+      churnTimer = null;
+      if (state.churnOn) {
+        churnTimer = setInterval(churnOnce, 250);
+        logEvent('DOM churn enabled');
+      } else {
+        if (churnHost) churnHost.textContent = '';
+        logEvent('DOM churn disabled');
+      }
+    } catch (e) { /* noop */ }
+  }
+
+  /* Auto reload */
+  function scheduleAutoReload() {
+    try {
+      if (state.autoReloadTimer) clearTimeout(state.autoReloadTimer);
+      state.autoReloadTimer = null;
+      var chk = $('chkAutoReload');
+      if (!chk || !chk.checked) return;
+      var inp = $('inpReloadMin');
+      var mins = inp ? parseInt(inp.value, 10) : 30;
+      if (!isFinite(mins) || mins < 1) mins = 30;
+      var ms = mins * 60 * 1000;
+      state.autoReloadTimer = setTimeout(function () {
+        try {
+          var heap = readHeapMb();
+          if (state.lsOk && heap) {
+            var log = [];
+            try {
+              log = JSON.parse(localStorage.getItem(LS_HEAP_LOG_KEY) || '[]');
+              if (!Array.isArray(log)) log = [];
+            } catch (e2) { log = []; }
+            log.push({ t: Date.now(), usedMb: Math.round(heap.used * 10) / 10, reload: state.reloadCount });
+            while (log.length > 20) log.shift();
+            localStorage.setItem(LS_HEAP_LOG_KEY, JSON.stringify(log));
+          }
+          logEvent('auto-reload scheduled (' + mins + ' min)');
+        } catch (e) { /* noop */ }
+        try { location.reload(); } catch (e3) { /* noop */ }
+      }, ms);
+      logEvent('auto-reload in ' + mins + ' min');
+    } catch (e) { /* noop */ }
+  }
+
+  function resetStats() {
+    state.peakHeapMb = null;
+    state.minFps = null;
+    state.maxJankMs = 0;
+    state.lastJankMs = 0;
+    state.longtaskCount = 0;
+    state.longtaskBlockingMs = 0;
+    state.churnCycles = 0;
+    state.heapHistory = [];
+    state.fps = null;
+    fpsFrames = 0;
+    fpsLastTime = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+    var heap = readHeapMb();
+    if (heap) pushHeapSample(heap.used);
+    drawSparkline();
+    logEvent('stats reset');
+  }
+
+  function updateStats() {
+    try {
+      var now = new Date();
+      safeText($('statClock'),
+        pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds()) +
+        '  ' + now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()));
+
+      safeText($('statUptime'), fmtHMS(Date.now() - loadTime));
+
+      var heap = readHeapMb();
+      if (heap) {
+        pushHeapSample(heap.used);
+        safeText($('statHeap'),
+          heap.used.toFixed(1) + ' / ' + heap.total.toFixed(1) + ' / ' + heap.limit.toFixed(1));
+        safeText($('statHeapPeak'), state.peakHeapMb != null ? state.peakHeapMb.toFixed(1) : '—');
+      } else {
+        safeText($('statHeap'), 'n/a');
+        safeText($('statHeapPeak'), state.peakHeapMb != null ? state.peakHeapMb.toFixed(1) : 'n/a');
+      }
+
+      if (rafSupported && state.fps != null) {
+        safeText($('statFps'), state.fps + ' / ' + (state.minFps != null ? state.minFps : '—'));
+      } else {
+        safeText($('statFps'), rafSupported ? '… / …' : 'n/a');
+      }
+
+      safeText($('statJank'), state.lastJankMs + ' / ' + state.maxJankMs);
+
+      var ltEl = $('statLongtask');
+      if (state.longtaskSupported) {
+        safeText(ltEl, state.longtaskCount + ' / ' + Math.round(state.longtaskBlockingMs));
+      } else {
+        safeText(ltEl, 'n/a');
+      }
+
+      var domCount = 'n/a';
+      try {
+        domCount = String(document.getElementsByTagName('*').length);
+      } catch (e) { /* noop */ }
+      safeText($('statDom'), domCount);
+
+      safeText($('statReload'), state.reloadCount + ' / ' + (state.lsOk ? 'OK' : 'fail'));
+
+      safeText($('churnCycles'), 'Cycles: ' + state.churnCycles);
+
+      drawSparkline();
+    } catch (e) { /* noop */ }
+  }
+
+  /* Touch pad */
+  function bindTouch() {
+    var pad = $('touchPad');
+    if (!pad) return;
+    var touchSupported = typeof window.ontouchstart !== 'undefined' ||
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+
+    function renderTouches(touches) {
+      try {
+        var n = touches ? touches.length : 0;
+        safeText($('touchCount'), String(n));
+        var detail = $('touchDetail');
+        if (!detail) return;
+        if (!touchSupported) {
+          detail.textContent = 'Touch events n/a';
+          return;
+        }
+        if (!n) {
+          detail.textContent = 'No active touches';
+          return;
+        }
+        var parts = [];
+        var i;
+        for (i = 0; i < n; i++) {
+          var t = touches[i];
+          parts.push('#' + (i + 1) + ': ' + Math.round(t.clientX) + ',' + Math.round(t.clientY));
+        }
+        detail.textContent = parts.join(' | ');
+      } catch (e) { /* noop */ }
+    }
+
+    if (!touchSupported) {
+      renderTouches(null);
+      return;
+    }
+
+    try {
+      pad.addEventListener('touchstart', function (e) {
+        try { renderTouches(e.touches); e.preventDefault(); } catch (err) { /* noop */ }
+      }, { passive: false });
+      pad.addEventListener('touchmove', function (e) {
+        try { renderTouches(e.touches); e.preventDefault(); } catch (err) { /* noop */ }
+      }, { passive: false });
+      pad.addEventListener('touchend', function (e) {
+        try { renderTouches(e.touches); } catch (err) { /* noop */ }
+      });
+      pad.addEventListener('touchcancel', function (e) {
+        try { renderTouches(e.touches); } catch (err) { /* noop */ }
+      });
+    } catch (e) {
+      safeText($('touchDetail'), 'Touch bind failed');
+    }
+  }
+
+  /* Global errors & lifecycle */
+  try {
+    window.onerror = function (msg, url, line) {
+      logEvent('error: ' + String(msg) + ' @' + line);
+      return false;
+    };
+  } catch (e) { /* noop */ }
+
+  try {
+    document.addEventListener('visibilitychange', function () {
+      logEvent('visibility: ' + (document.hidden ? 'hidden' : 'visible'));
+    });
+  } catch (e) { /* noop */ }
+
+  try {
+    window.addEventListener('online', function () { logEvent('online'); });
+    window.addEventListener('offline', function () { logEvent('offline'); });
+  } catch (e) { /* noop */ }
+
+  /* Controls */
+  try {
+    var btnChurn = $('btnChurn');
+    if (btnChurn) {
+      btnChurn.addEventListener('click', function () {
+        setChurn(!state.churnOn);
+      });
+    }
+    var chk = $('chkAutoReload');
+    if (chk) {
+      chk.addEventListener('change', scheduleAutoReload);
+    }
+    var inpMin = $('inpReloadMin');
+    if (inpMin) {
+      inpMin.addEventListener('change', scheduleAutoReload);
+    }
+    var btnReset = $('btnReset');
+    if (btnReset) {
+      btnReset.addEventListener('click', resetStats);
+    }
+  } catch (e) { /* noop */ }
+
+  initLocalStorage();
+  bindTouch();
+  renderEventLog();
+  logEvent('ready build ' + BUILD_MARK);
+
+  try {
+    setInterval(updateStats, 1000);
+    updateStats();
+  } catch (e) { /* noop */ }
+
+})();
+  </script>
+</body>
+</html>
