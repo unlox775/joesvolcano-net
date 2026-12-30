@@ -1,5 +1,9 @@
 <!DOCTYPE html>
-<!-- Mock meal-rotation live view for Samsung Family Hub (Tizen WebKit). Hard-coded DAYS/PEOPLE below; replace with a live server later. -->
+<!--
+  Mock meal-rotation live view for Samsung Family Hub (Tizen WebKit).
+  Hard-coded DAYS below — replace with a live server on the family's Linux box.
+  Dec 29–31 are from the paper calendar; January entries are placeholder until set.
+-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -8,101 +12,159 @@
 <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAA0ElEQVR4nN2WzQ2CQBCFxXCwAowJiU3YlA1QBA3YFE14tAOPXpf5ee9tkBCYG/D2fTO7k2Gb/tad1ozzqu6HALSibnp+/cvH60IXNvSQQ2sdgwDUWsGkZ1DlDvRxBaH6OrzLx8949xpfRwDw7sYaYwyDtylwp18DgEmfrvca44AqUNypcgao7ZwsSp+0Aj19rN//sDswIJwEIDL9DKDMdyVKH7RFehFAaQGmCIVhNNXDDjNoBlv8DwADR9gj6RbVdlSm3/RWQTH/uRctjP0Pux+jaFEnNBa60QAAAABJRU5ErkJggg==">
 <title>Home Hub — Meals</title>
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
-html{font-size:clamp(18px,2.4vw,28px);-webkit-text-size-adjust:100%}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+html{font-size:clamp(17px,2.2vw,26px);-webkit-text-size-adjust:100%}
 body{
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  background:#1c1916;color:#f5f0e8;
-  min-height:100vh;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
-  line-height:1.35;
+  background:#1a1714;color:#f4efe6;
 }
-.wrap{max-width:640px;margin:0 auto}
-.fallback-note{
-  background:#3d3429;color:#ffe8b0;font-size:.75rem;padding:.5rem .75rem;border-radius:8px;margin-bottom:.75rem;text-align:center
+.shell{
+  display:flex;flex-direction:column;height:100%;max-height:100vh;
+  padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
 }
 .hero{
-  background:#fff8ef;color:#1a1510;border-radius:16px;padding:1rem 1.1rem 1.15rem;
-  box-shadow:0 4px 24px rgba(0,0,0,.35);margin-bottom:1rem
+  flex:2 1 0;min-height:0;display:flex;flex-direction:column;gap:.45rem;
 }
-.clock{font-variant-numeric:tabular-nums;font-size:2.8rem;font-weight:700;letter-spacing:.04em}
-.date-line{font-size:1.05rem;color:#4a4035;margin:.15rem 0 .65rem}
-.chip-row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.85rem}
-.whose{
-  display:inline-block;padding:.35rem 1rem;border-radius:999px;
-  font-weight:800;font-size:1.15rem;color:#fff;text-transform:uppercase;letter-spacing:.06em
+.hdr{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;padding:0 .15rem}
+.clock{font-variant-numeric:tabular-nums;font-size:1.5rem;font-weight:700;color:#d4cdc2}
+.date-sm{font-size:.78rem;color:#9a9084}
+.meal-kind{font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#8a8074}
+.meal-kind span{color:#e8e2d8;font-weight:700;letter-spacing:.04em;text-transform:none}
+.person-chip{
+  display:inline-block;padding:.28rem .85rem;border-radius:999px;
+  font-weight:800;font-size:1rem;color:#fff;letter-spacing:.04em
 }
-.act{
-  display:inline-block;padding:.25rem .65rem;border-radius:8px;
-  background:#2a2520;color:#f5c842;font-size:.85rem;font-weight:700
+.code-chip{
+  display:inline-block;margin-left:.35rem;padding:.15rem .5rem;border-radius:6px;
+  background:#3a342c;color:#f5d76e;font-size:.7rem;font-weight:800;vertical-align:middle
 }
-.meals{display:grid;gap:.65rem}
-.meal{border-left:6px solid #ccc;padding-left:.75rem}
-.meal-lbl{font-size:.7rem;text-transform:uppercase;letter-spacing:.12em;color:#6b5d4f;font-weight:700}
-.meal-txt{font-size:1.35rem;font-weight:600;margin-top:.1rem}
-.meal.miss .meal-txt{color:#8a7d6e;font-style:italic;font-weight:500}
-h2.sec{
-  font-size:.8rem;text-transform:uppercase;letter-spacing:.14em;color:#a89888;
-  margin:0 0 .5rem .15rem
+.hero-meal{
+  font-size:clamp(1.35rem,4.5vw,1.85rem);font-weight:700;line-height:1.2;color:#fff8ef;
+  padding:0 .15rem .2rem
 }
-.recipe-panel{
-  background:#282420;border-radius:14px;padding:.75rem;margin-bottom:1.1rem;
-  border:1px solid #3d362e
+.hero-meal.ph{font-style:italic;color:#b8aea2;font-weight:600}
+.recipe-fit{
+  flex:1 1 0;min-height:0;position:relative;border-radius:12px;
+  background:#0e0d0b;border:1px solid #3d362e;overflow:hidden;touch-action:none
 }
-.recipe-viewport{
-  position:relative;width:100%;height:min(52vh,520px);
-  overflow:hidden;border-radius:10px;background:#0f0e0c;touch-action:none
+.recipe-fit img{
+  position:absolute;left:0;top:0;width:100%;height:auto;display:block;
+  transform-origin:0 0;will-change:transform;user-select:none;-webkit-user-drag:none
 }
-.recipe-viewport img{
-  position:absolute;left:50%;top:50%;max-width:none;width:100%;
-  transform:translate(-50%,-50%) scale(1);transform-origin:center center;
+.recipe-fit .no-rcp{
+  height:100%;display:flex;align-items:center;justify-content:center;
+  color:#6e665c;font-size:.9rem;padding:1rem;text-align:center
+}
+.zoom-hint{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:.58rem;color:#6a6258;pointer-events:none}
+.after{
+  flex:1 1 0;min-height:0;max-height:34vh;margin-top:.35rem;
+}
+.after-btn{
+  width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;
+  padding:.55rem .65rem;border-radius:14px;border:2px solid #40382f;background:#262019;
+  color:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent
+}
+.after-btn:active{background:#322a22}
+.after-lbl{font-size:.65rem;text-transform:uppercase;letter-spacing:.12em;color:#8a7f72;margin-bottom:.25rem}
+.after-row{display:flex;align-items:center;gap:.5rem;min-width:0}
+.after-dot{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+.after-txt{flex:1;min-width:0}
+.after-meal{font-weight:700;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.after-meta{font-size:.75rem;color:#b0a596}
+.thumb{
+  width:72px;height:44px;object-fit:cover;border-radius:6px;border:1px solid #4a4035;flex-shrink:0
+}
+.overlay{
+  position:fixed;inset:0;z-index:50;background:rgba(12,10,8,.96);
+  display:none;flex-direction:column;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));
+}
+.overlay.open{display:flex}
+.ov-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem}
+.ov-head h2{font-size:1rem;font-weight:800}
+.ov-close{
+  font:inherit;font-weight:700;padding:.4rem .85rem;border-radius:8px;
+  border:2px solid #5a5045;background:#2a231c;color:#f4efe6;cursor:pointer
+}
+.ov-scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.day-block{
+  margin-bottom:.65rem;padding:.5rem .55rem;border-radius:12px;background:#221c16;border:1px solid #3a332a
+}
+.day-title{font-weight:800;font-size:.9rem;margin-bottom:.35rem;color:#e8dfd0}
+.slot{display:flex;gap:.45rem;align-items:flex-start;padding:.35rem 0;border-top:1px solid #332c24}
+.slot:first-of-type{border-top:none}
+.slot-dot{width:10px;height:10px;border-radius:50%;margin-top:.35rem;flex-shrink:0}
+.slot-body{flex:1;min-width:0}
+.slot-who{font-size:.72rem;font-weight:700;color:#a89a8a}
+.slot-meal{font-size:.88rem;font-weight:600}
+.slot-meal.ph{font-style:italic;color:#8a7f70;font-weight:500}
+.rcp-link{
+  flex-shrink:0;font-size:.65rem;padding:.25rem .45rem;border-radius:6px;
+  border:1px solid #5a5045;background:#332a22;color:#e8d4a8;cursor:pointer
+}
+.viewer{
+  position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.92);
+  display:none;flex-direction:column;
+}
+.viewer.open{display:flex}
+.viewer-bar{
+  flex-shrink:0;display:flex;justify-content:space-between;align-items:center;
+  padding:max(8px,env(safe-area-inset-top)) 10px 8px;color:#e8e2d8
+}
+.viewer-stage{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none}
+.viewer-stage img{
+  position:absolute;left:0;top:0;width:100%;height:auto;transform-origin:0 0;
   will-change:transform;user-select:none;-webkit-user-drag:none
 }
-.recipe-empty{
-  height:min(28vh,280px);display:flex;align-items:center;justify-content:center;
-  text-align:center;padding:1.5rem;color:#8a8278;font-size:1rem;border-radius:10px;
-  border:2px dashed #4a433c;background:#1f1c18
-}
-.recipe-hint{font-size:.65rem;color:#6e665c;margin-top:.45rem;text-align:center}
-.upnext{background:#252119;border-radius:14px;padding:.65rem .75rem;border:1px solid #3a332a}
-.row{
-  display:flex;align-items:center;gap:.6rem;padding:.55rem .35rem;
-  border-bottom:1px solid #3a332a
-}
-.row:last-child{border-bottom:none}
-.dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
-.row-main{flex:1;min-width:0}
-.row-day{font-weight:700;font-size:.95rem}
-.row-meal{font-size:.85rem;color:#c9bfb0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
-<div class="wrap" id="app"></div>
+<div class="shell" id="shell">
+  <section class="hero" id="hero" aria-live="polite"></section>
+  <section class="after" id="after-wrap"></section>
+</div>
+<div class="overlay" id="week" role="dialog" aria-modal="true" aria-label="Week schedule"></div>
+<div class="viewer" id="viewer" aria-hidden="true">
+  <div class="viewer-bar">
+    <span id="viewer-title">Recipe</span>
+    <button type="button" class="ov-close" id="viewer-close">Close</button>
+  </div>
+  <div class="viewer-stage" id="viewer-stage"></div>
+</div>
 <script>
 (function () {
   "use strict";
 
-  const PEOPLE = { Dad:'#E8820E', Ethan:'#E03C31', Cam:'#8B1A4B', Mom:'#2E6DB4', Cooper:'#2E8B57', Hallie:'#F2C200' };
-  const DAYS = [
-    {date:'2026-12-29', person:'Dad', lunch:'Grilled Cheese Sandwiches', dinner:'Tenders', activity:null, recipe:null},
-    {date:'2026-12-30', person:'Hallie', lunch:null, dinner:'Sour Cream Pancakes', activity:'LOL', recipe:'recipes/sour-cream-pancakes.png'},
-    {date:'2026-12-31', person:'Cam', lunch:'Mini Pizzas', dinner:'Fajitas', activity:null, recipe:'recipes/fajitas.png'},
-    {date:'2027-01-01', person:'Mom', lunch:'(placeholder)', dinner:'Soup', activity:null, recipe:null},
-    {date:'2027-01-02', person:'Cam', lunch:'(placeholder)', dinner:'Taco', activity:null, recipe:null},
-    {date:'2027-01-03', person:'Cooper', lunch:'(placeholder)', dinner:'Shredded Beef', activity:null, recipe:null},
-    {date:'2027-01-04', person:'Mom', lunch:'(placeholder)', dinner:'Chicken Pot Pie', activity:null, recipe:null},
-    {date:'2027-01-05', person:'Hallie', lunch:'(placeholder)', dinner:'Spaghetti', activity:null, recipe:null},
-    {date:'2027-01-06', person:'Dad', lunch:'Chicken Salad Sandwiches', dinner:'Tenders', activity:null, recipe:null},
-    {date:'2027-01-07', person:'Hallie', lunch:null, dinner:'Crepes', activity:'OWL', recipe:null}
+  var PEOPLE = { Dad:"#E8820E", Ethan:"#E03C31", Cam:"#8B1A4B", Mom:"#2E6DB4", Cooper:"#2E8B57", Halle:"#F2C200" };
+  var CODE_CHIP = { LOL:"LOL", OWL:"OWL" };
+  var DAYS = [
+    { date:"2026-12-29", lunch:{person:"Dad", meal:"Grilled Cheese Sandwiches"}, dinner:{person:"Dad", meal:"Tenders"} },
+    { date:"2026-12-30", lunch:{code:"LOL", meal:"Leftovers"}, dinner:{person:"Dad", meal:"Sour Cream Pancakes", recipe:"recipes/sour-cream-pancakes.png"} },
+    { date:"2026-12-31", lunch:{person:"Cam", meal:"Mini Pizzas"}, dinner:{person:"Cam", meal:"Fajitas"} },
+    { date:"2027-01-01", lunch:{person:"Mom", meal:"(to be set)", placeholder:true}, dinner:{person:"Cooper", meal:"Frozen Pizza", placeholder:true} },
+    { date:"2027-01-02", lunch:{person:"Mom", meal:"(to be set)", placeholder:true}, dinner:{person:"Cooper", meal:"Grilled Cheese", placeholder:true} },
+    { date:"2027-01-03", lunch:{code:"LOL", meal:"Leftovers"}, dinner:{person:"Halle", meal:"Crepes", recipe:"recipes/crepes.png", placeholder:true} },
+    { date:"2027-01-04", lunch:{person:"Mom", meal:"(to be set)", placeholder:true}, dinner:{person:"Halle", meal:"Voila (chicken)", placeholder:true} }
   ];
 
-  var clockEl, dateEl, heroInner, recipeSlot, upnextEl;
-  var viewport, recipeImg, zoom = 1, panX = 0, panY = 0;
-  var lastTap = 0;
-  var pinchStartDist = 0, pinchStartZoom = 1;
+  var LUNCH_END = 13 * 60 + 30;
+  var clockEl, heroEl, afterWrap, weekEl, viewerEl, viewerStage, viewerTitle;
+  var clockTimer = null, mealTimer = null;
+  var flatCache = null;
+  var heroZoom = null;
 
   function pad(n) { return n < 10 ? "0" + n : "" + n; }
 
-  function localDateKey(d) {
+  function getNow() {
+    var q = typeof URLSearchParams !== "undefined" && new URLSearchParams(location.search).get("now");
+    if (q) {
+      var d = new Date(q);
+      if (!isNaN(d.getTime())) return d;
+    }
+    return new Date();
+  }
+
+  function dateKey(d) {
     return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
   }
 
@@ -111,203 +173,438 @@ h2.sec{
     return new Date(+p[0], +p[1] - 1, +p[2]);
   }
 
-  function fmtWeekdayDate(s) {
+  function fmtLongDate(s) {
     var d = parseDay(s);
     var w = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-    var m = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-    return w[d.getDay()] + ", " + m[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear();
-  }
-
-  function pickToday() {
-    var todayKey = localDateKey(new Date());
-    var i, j, exact = -1;
-    for (i = 0; i < DAYS.length; i++) {
-      if (DAYS[i].date === todayKey) return { day: DAYS[i], index: i, fallback: false };
-    }
-    for (j = 0; j < DAYS.length; j++) {
-      if (DAYS[j].date >= todayKey) return { day: DAYS[j], index: j, fallback: true };
-    }
-    return { day: DAYS[0], index: 0, fallback: true };
+    var m = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    return w[d.getDay()] + ", " + m[d.getMonth()] + " " + d.getDate();
   }
 
   function esc(s) {
-    if (s == null) return "";
-    return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
+    return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
   }
 
-  function mealHtml(label, text, color) {
-    var miss = !text;
-    return (
-      '<div class="meal' + (miss ? " miss" : "") + '" style="border-color:' + color + '">' +
-      '<div class="meal-lbl">' + label + '</div>' +
-      '<div class="meal-txt">' + (miss ? "—" : esc(text)) + '</div></div>'
-    );
+  function buildFlat() {
+    var out = [], i;
+    for (i = 0; i < DAYS.length; i++) {
+      var row = DAYS[i];
+      out.push({ date:row.date, half:"lunch", spec:row.lunch });
+      out.push({ date:row.date, half:"dinner", spec:row.dinner });
+    }
+    return out;
   }
 
-  function applyImgTransform() {
-    if (!recipeImg) return;
-    recipeImg.style.transform = "translate(calc(-50% + " + panX + "px), calc(-50% + " + panY + "px)) scale(" + zoom + ")";
+  function flatMeals() {
+    if (!flatCache) flatCache = buildFlat();
+    return flatCache;
   }
 
-  function resetZoom() {
-    zoom = 1; panX = 0; panY = 0;
-    applyImgTransform();
+  function dayRow(key) {
+    var i;
+    for (i = 0; i < DAYS.length; i++) if (DAYS[i].date === key) return DAYS[i];
+    for (i = 0; i < DAYS.length; i++) if (DAYS[i].date > key) return DAYS[i];
+    return DAYS[DAYS.length - 1];
   }
 
-  function bindRecipeZoom(vp, img) {
-    viewport = vp;
-    recipeImg = img;
-    resetZoom();
+  function currentHalf(now) {
+    return (now.getHours() * 60 + now.getMinutes()) < LUNCH_END ? "lunch" : "dinner";
+  }
 
-    function dist(t0, t1) {
-      var dx = t1.clientX - t0.clientX, dy = t1.clientY - t0.clientY;
+  function heroIndex(now) {
+    var flat = flatMeals();
+    var key = dateKey(now);
+    var half = currentHalf(now);
+    var i;
+    for (i = 0; i < flat.length; i++) {
+      if (flat[i].date === key && flat[i].half === half) return i;
+    }
+    var resolved = dayRow(key).date;
+    for (i = 0; i < flat.length; i++) {
+      if (flat[i].date === resolved && flat[i].half === half) return i;
+    }
+    for (i = 0; i < flat.length; i++) {
+      if (flat[i].date >= key) return i;
+    }
+    return 0;
+  }
+
+  function slotPerson(spec) {
+    if (spec.code) return { name: spec.meal, color:"#6b6358", code: spec.code };
+    return { name: spec.person, color: PEOPLE[spec.person] || "#888", code: null };
+  }
+
+  function halfLabel(half) { return half === "lunch" ? "Lunch" : "Dinner"; }
+
+  /* --- Sticky zoom (translate then scale, origin 0,0) --- */
+  function makeZoom(stage, img, opts) {
+    var s = 1, tx = 0, ty = 0, fit = 1, maxS = 5;
+    var cw = 0, ch = 0, bw = 0, bh = 0;
+    var pinch0 = null, pan0 = null, lastTap = 0;
+
+    function measure() {
+      cw = stage.clientWidth;
+      ch = stage.clientHeight;
+      bw = img.offsetWidth;
+      bh = img.offsetHeight;
+      fit = Math.min(cw / bw, ch / bh);
+      if (!isFinite(fit) || fit <= 0) fit = 1;
+    }
+
+    function apply() {
+      img.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + s + ")";
+    }
+
+    function clamp() {
+      var w = bw * s, h = bh * s;
+      if (w <= cw) tx = (cw - w) / 2;
+      else {
+        if (tx > 0) tx = 0;
+        if (tx + w < cw) tx = cw - w;
+      }
+      if (h <= ch) ty = (ch - h) / 2;
+      else {
+        if (ty > 0) ty = 0;
+        if (ty + h < ch) ty = ch - h;
+      }
+    }
+
+    function setFit() {
+      measure();
+      s = fit;
+      tx = (cw - bw * s) / 2;
+      ty = (ch - bh * s) / 2;
+      clamp();
+      apply();
+    }
+
+    function zoomTo(ns, fx, fy) {
+      measure();
+      var rect = stage.getBoundingClientRect();
+      var cx = fx - rect.left;
+      var cy = fy - rect.top;
+      ns = Math.max(fit, Math.min(maxS, ns));
+      tx = cx - (cx - tx) * (ns / s);
+      ty = cy - (cy - ty) * (ns / s);
+      s = ns;
+      clamp();
+      apply();
+    }
+
+    function localXY(t) {
+      var rect = stage.getBoundingClientRect();
+      return { x: t.clientX - rect.left, y: t.clientY - rect.top };
+    }
+
+    function dist(a, b) {
+      var dx = b.clientX - a.clientX, dy = b.clientY - a.clientY;
       return Math.sqrt(dx * dx + dy * dy);
     }
 
-    vp.addEventListener("dblclick", function (e) {
-      e.preventDefault();
-      if (zoom > 1.05) resetZoom();
-      else { zoom = 2.2; applyImgTransform(); }
-    });
+    function mid(a, b) {
+      return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
+    }
 
-    vp.addEventListener("click", function (e) {
-      var now = Date.now();
-      if (now - lastTap < 320) {
-        lastTap = 0;
-        if (zoom > 1.05) resetZoom();
-        else { zoom = 2.2; applyImgTransform(); }
+    function onStart(e) {
+      if (e.touches && e.touches.length === 2) {
+        pinch0 = { dist: dist(e.touches[0], e.touches[1]), s: s, tx: tx, ty: ty,
+          mx: mid(e.touches[0], e.touches[1]).x, my: mid(e.touches[0], e.touches[1]).y };
+        pan0 = null;
         e.preventDefault();
-        return;
+      } else if (e.touches && e.touches.length === 1) {
+        pan0 = { x: e.touches[0].clientX, y: e.touches[0].clientY, tx: tx, ty: ty };
+        pinch0 = null;
       }
-      lastTap = now;
-    });
+    }
 
-    var activePan = false, startX = 0, startY = 0, startPanX = 0, startPanY = 0;
-
-    vp.addEventListener("touchstart", function (e) {
-      if (e.touches.length === 2) {
-        pinchStartDist = dist(e.touches[0], e.touches[1]);
-        pinchStartZoom = zoom;
-        activePan = false;
-      } else if (e.touches.length === 1 && zoom > 1) {
-        activePan = true;
-        startX = e.touches[0].clientX;
-        startY = e.touches[0].clientY;
-        startPanX = panX;
-        startPanY = panY;
-      }
-    }, { passive: true });
-
-    vp.addEventListener("touchmove", function (e) {
-      if (e.touches.length === 2 && pinchStartDist > 0) {
+    function onMove(e) {
+      if (e.touches && e.touches.length === 2 && pinch0) {
         var d = dist(e.touches[0], e.touches[1]);
-        zoom = Math.min(4, Math.max(1, pinchStartZoom * (d / pinchStartDist)));
-        if (zoom <= 1.02) { zoom = 1; panX = 0; panY = 0; }
-        applyImgTransform();
+        var m = mid(e.touches[0], e.touches[1]);
+        var rect = stage.getBoundingClientRect();
+        var mx = m.x - rect.left, my = m.y - rect.top;
+        var ns = Math.max(fit, Math.min(maxS, pinch0.s * (d / pinch0.dist)));
+        tx = mx - (mx - pinch0.tx) * (ns / pinch0.s);
+        ty = my - (my - pinch0.ty) * (ns / pinch0.s);
+        s = ns;
+        clamp();
+        apply();
         e.preventDefault();
-      } else if (activePan && e.touches.length === 1) {
-        panX = startPanX + (e.touches[0].clientX - startX);
-        panY = startPanY + (e.touches[0].clientY - startY);
-        applyImgTransform();
+      } else if (e.touches && e.touches.length === 1 && pan0 && s > fit + 0.02) {
+        tx = pan0.tx + (e.touches[0].clientX - pan0.x);
+        ty = pan0.ty + (e.touches[0].clientY - pan0.y);
+        clamp();
+        apply();
         e.preventDefault();
+      } else if (!e.touches && e.buttons === 1 && pan0 && s > fit + 0.02) {
+        tx = pan0.tx + (e.clientX - pan0.x);
+        ty = pan0.ty + (e.clientY - pan0.y);
+        clamp();
+        apply();
       }
-    }, { passive: false });
+    }
 
-    vp.addEventListener("touchend", function () {
-      if (pinchStartDist && zoom <= 1.02) resetZoom();
-      pinchStartDist = 0;
-      activePan = false;
-    });
+    function onEnd() { pinch0 = null; pan0 = null; }
+
+    function onDbl(fx, fy) {
+      if (s > fit + 0.08) setFit();
+      else zoomTo(Math.min(maxS, fit * 2.4), fx, fy);
+    }
+
+    function bind() {
+      stage.addEventListener("touchstart", onStart, { passive: false });
+      stage.addEventListener("touchmove", onMove, { passive: false });
+      stage.addEventListener("touchend", onEnd);
+      stage.addEventListener("mousedown", function (e) {
+        pan0 = { x: e.clientX, y: e.clientY, tx: tx, ty: ty };
+      });
+      stage.addEventListener("mousemove", onMove);
+      stage.addEventListener("mouseup", onEnd);
+      stage.addEventListener("mouseleave", onEnd);
+      stage.addEventListener("wheel", function (e) {
+        e.preventDefault();
+        var d = e.deltaY > 0 ? 0.92 : 1.08;
+        zoomTo(s * d, e.clientX, e.clientY);
+      }, { passive: false });
+      stage.addEventListener("click", function (e) {
+        var now = Date.now();
+        if (now - lastTap < 320) {
+          onDbl(e.clientX, e.clientY);
+          e.preventDefault();
+        }
+        lastTap = now;
+      });
+      stage.addEventListener("dblclick", function (e) {
+        e.preventDefault();
+        onDbl(e.clientX, e.clientY);
+      });
+      img.addEventListener("load", setFit);
+      if (img.complete) setFit();
+      window.addEventListener("resize", setFit);
+    }
+
+    bind();
+    return { reset: setFit, destroy: function () { window.removeEventListener("resize", setFit); } };
   }
 
-  function renderDayView() {
-    var pick = pickToday();
-    var day = pick.day;
-    var col = PEOPLE[day.person] || "#888";
+  var viewerZoom = null;
 
-    var fb = pick.fallback
-      ? '<p class="fallback-note">Today isn\'t on the calendar — showing next scheduled day</p>'
-      : "";
+  function openViewer(src, title) {
+    viewerStage.innerHTML = "";
+    if (viewerZoom && viewerZoom.destroy) viewerZoom.destroy();
+    viewerZoom = null;
+    var im = document.createElement("img");
+    im.src = src;
+    im.alt = title || "Recipe";
+    viewerStage.appendChild(im);
+    viewerTitle.textContent = title || "Recipe";
+    viewerEl.classList.add("open");
+    viewerEl.setAttribute("aria-hidden", "false");
+    viewerZoom = makeZoom(viewerStage, im);
+  }
 
-    heroInner.innerHTML =
-      fb +
+  function closeViewer() {
+    viewerEl.classList.remove("open");
+    viewerEl.setAttribute("aria-hidden", "true");
+    if (viewerZoom && viewerZoom.destroy) viewerZoom.destroy();
+    viewerZoom = null;
+    viewerStage.innerHTML = "";
+  }
+
+  function renderHero(idx, now) {
+    var flat = flatMeals();
+    var slot = flat[idx];
+    var sp = slot.spec;
+    var who = slotPerson(sp);
+    var kind = halfLabel(slot.half).toUpperCase();
+    var ph = sp.placeholder ? " ph" : "";
+    var personHtml = who.code
+      ? '<span class="code-chip">' + esc(CODE_CHIP[who.code] || who.code) + "</span>"
+      : '<span class="person-chip" style="background:' + who.color + '">' + esc(who.name) + "</span>";
+
+    var recipeBlock;
+    if (sp.recipe) {
+      recipeBlock =
+        '<div class="recipe-fit" id="hero-recipe-stage">' +
+        '<img src="' + esc(sp.recipe) + '" alt="' + esc(sp.meal) + ' recipe" id="hero-recipe-img">' +
+        '<span class="zoom-hint">Pinch · double-tap · wheel</span></div>';
+    } else {
+      recipeBlock = '<div class="recipe-fit"><div class="no-rcp">No recipe card for this meal</div></div>';
+    }
+
+    heroEl.innerHTML =
+      '<div class="hdr">' +
       '<div class="clock" id="clock"></div>' +
-      '<div class="date-line">' + esc(fmtWeekdayDate(day.date)) + '</div>' +
-      '<div class="chip-row">' +
-      '<span class="whose" style="background:' + col + '">' + esc(day.person) + '\'s day</span>' +
-      (day.activity ? '<span class="act">' + esc(day.activity) + '</span>' : '') +
-      '</div>' +
-      '<div class="meals">' +
-      mealHtml("Lunch", day.lunch, col) +
-      mealHtml("Dinner", day.dinner, col) +
-      '</div>';
+      '<div class="date-sm" id="date-sm"></div></div>' +
+      '<div class="meal-kind">' + kind + ' · <span>' + esc(fmtLongDate(slot.date)) + "</span></div>" +
+      '<div>' + personHtml + "</div>" +
+      '<div class="hero-meal' + ph + '">' + esc(sp.meal) + "</div>" +
+      recipeBlock;
 
     clockEl = document.getElementById("clock");
+    updateClock(now);
 
-    if (day.recipe) {
-      recipeSlot.innerHTML =
-        '<div class="recipe-viewport" id="recipe-vp">' +
-        '<img src="' + esc(day.recipe) + '" alt="Tonight\'s recipe card" id="recipe-img"></div>' +
-        '<p class="recipe-hint">Double-tap or pinch to zoom · drag when zoomed</p>';
-      bindRecipeZoom(document.getElementById("recipe-vp"), document.getElementById("recipe-img"));
+    if (sp.recipe) {
+      if (heroZoom && heroZoom.destroy) heroZoom.destroy();
+      heroZoom = makeZoom(
+        document.getElementById("hero-recipe-stage"),
+        document.getElementById("hero-recipe-img")
+      );
     } else {
-      recipeSlot.innerHTML =
-        '<div class="recipe-empty">No recipe card for tonight</div>';
-      viewport = null;
-      recipeImg = null;
+      if (heroZoom && heroZoom.destroy) heroZoom.destroy();
+      heroZoom = null;
     }
-
-    var rows = "";
-    var n = 0;
-    var k;
-    for (k = pick.index + 1; k < DAYS.length && n < 4; k++, n++) {
-      var nx = DAYS[k];
-      var c = PEOPLE[nx.person] || "#888";
-      var meals = nx.dinner || "—";
-      if (nx.lunch) meals = nx.lunch + " · " + meals;
-      var wd = parseDay(nx.date);
-      var wshort = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-      rows +=
-        '<div class="row">' +
-        '<span class="dot" style="background:' + c + '"></span>' +
-        '<div class="row-main">' +
-        '<div class="row-day">' + wshort[wd.getDay()] + " · " + esc(nx.date.slice(5)) + '</div>' +
-        '<div class="row-meal">' + esc(meals) + '</div></div></div>';
-    }
-    if (!rows) rows = '<div class="recipe-empty" style="height:auto;border:none;background:transparent">No more days scheduled</div>';
-    upnextEl.innerHTML = rows;
   }
 
-  function tickClock() {
+  function renderAfter(idx) {
+    var flat = flatMeals();
+    if (idx + 1 >= flat.length) {
+      afterWrap.innerHTML = '<div class="after-btn" type="button" id="after-open"><span class="after-lbl">The meal after</span><span class="after-meal">End of schedule</span></div>';
+      document.getElementById("after-open").addEventListener("click", openWeek);
+      return;
+    }
+    var slot = flat[idx + 1];
+    var sp = slot.spec;
+    var who = slotPerson(sp);
+    var thumb = sp.recipe
+      ? '<img class="thumb" src="' + esc(sp.recipe) + '" alt="">'
+      : "";
+    var ph = sp.placeholder ? " ph" : "";
+    who = sp.code ? { name: sp.meal, color:"#6b6358" } : who;
+
+    afterWrap.innerHTML =
+      '<button type="button" class="after-btn" id="after-open">' +
+      '<span class="after-lbl">Up next · tap for week</span>' +
+      '<div class="after-row">' +
+      '<span class="after-dot" style="background:' + who.color + '"></span>' +
+      '<div class="after-txt">' +
+      '<div class="after-meal' + ph + '">' + esc(sp.meal) + "</div>" +
+      '<p class="after-meta">' + esc(halfLabel(slot.half)) + " · " + esc(fmtLongDate(slot.date)) +
+      (sp.person ? " · " + esc(sp.person) : sp.code ? " · " + esc(CODE_CHIP[sp.code]) : "") + "</p></div>" +
+      thumb + "</div></button>";
+
+    var btn = document.getElementById("after-open");
+    btn.addEventListener("click", openWeek);
+    var th = afterWrap.querySelector(".thumb");
+    if (th && sp.recipe) {
+      th.addEventListener("click", function (e) {
+        e.stopPropagation();
+        openViewer(sp.recipe, sp.meal);
+      });
+    }
+  }
+
+  function renderWeek() {
+    var html = '<div class="ov-head"><h2>Week schedule</h2><button type="button" class="ov-close" id="week-close">Close</button></div><div class="ov-scroll">';
+    var i, j, halves, hname;
+    for (i = 0; i < DAYS.length; i++) {
+      var row = DAYS[i];
+      html += '<div class="day-block"><section class="day-title">' + esc(fmtLongDate(row.date)) + "</section>";
+      halves = [["lunch", row.lunch], ["dinner", row.dinner]];
+      for (j = 0; j < halves.length; j++) {
+        var spec = halves[j][1];
+        var who = slotPerson(spec);
+        var ph = spec.placeholder ? " ph" : "";
+        hname = spec.person || (spec.code ? spec.meal : "—");
+        var rbtn = spec.recipe
+          ? '<button type="button" class="rcp-link" data-src="' + esc(spec.recipe) + '" data-title="' + esc(spec.meal) + '">Recipe</button>'
+          : "";
+        html +=
+          '<div class="slot">' +
+          '<span class="slot-dot" style="background:' + who.color + '"></span>' +
+          '<div class="slot-body">' +
+          '<div class="slot-who">' + esc(halfLabel(halves[j][0])) + " · " + esc(hname) +
+          (spec.code ? ' <span class="code-chip">' + esc(CODE_CHIP[spec.code]) + "</span>" : "") +
+          "</div>" +
+          '<p class="slot-meal' + ph + '">' + esc(spec.meal) + "</p></div>" + rbtn + "</div>";
+      }
+      html += "</div>";
+    }
+    html += "</div>";
+    weekEl.innerHTML = html;
+    weekEl.classList.add("open");
+    document.getElementById("week-close").addEventListener("click", closeWeek);
+    var links = weekEl.querySelectorAll(".rcp-link");
+    for (i = 0; i < links.length; i++) {
+      links[i].addEventListener("click", function () {
+        openViewer(this.getAttribute("data-src"), this.getAttribute("data-title"));
+      });
+    }
+  }
+
+  function openWeek() { renderWeek(); }
+  function closeWeek() { weekEl.classList.remove("open"); weekEl.innerHTML = ""; }
+
+  function updateClock(now) {
     if (!clockEl) return;
-    var d = new Date();
-    clockEl.textContent = pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+    now = now || getNow();
+    clockEl.textContent = pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds());
+    var ds = document.getElementById("date-sm");
+    if (ds) ds.textContent = fmtLongDate(dateKey(now));
   }
 
-  function mount() {
-    var app = document.getElementById("app");
-    app.innerHTML =
-      '<section class="hero" id="hero"></section>' +
-      '<h2 class="sec">Tonight\'s recipe</h2>' +
-      '<section class="recipe-panel" id="recipe-panel"><div id="recipe-slot"></div></section>' +
-      '<h2 class="sec">Up next</h2>' +
-      '<section class="upnext" id="upnext"></section>';
+  var lastHeroIdx = -1;
 
-    heroInner = document.getElementById("hero");
-    recipeSlot = document.getElementById("recipe-slot");
-    upnextEl = document.getElementById("upnext");
-
-    renderDayView();
-    tickClock();
-    setInterval(tickClock, 1000);
-    setInterval(renderDayView, 60000);
+  function refreshMeals() {
+    var now = getNow();
+    var idx = heroIndex(now);
+    if (idx !== lastHeroIdx) {
+      renderHero(idx, now);
+      renderAfter(idx);
+      lastHeroIdx = idx;
+    } else {
+      updateClock(now);
+    }
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", mount);
-  } else {
-    mount();
+  function refreshAll() {
+    lastHeroIdx = -1;
+    refreshMeals();
   }
+
+  function startTimers() {
+    stopTimers();
+    refreshAll();
+    clockTimer = setInterval(function () {
+      if (!document.hidden) updateClock(getNow());
+    }, 1000);
+    mealTimer = setInterval(function () {
+      if (!document.hidden) {
+        var now = getNow();
+        var idx = heroIndex(now);
+        if (idx !== lastHeroIdx) refreshMeals();
+      }
+    }, 60000);
+  }
+
+  function stopTimers() {
+    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+    if (mealTimer) { clearInterval(mealTimer); mealTimer = null; }
+  }
+
+  function init() {
+    heroEl = document.getElementById("hero");
+    afterWrap = document.getElementById("after-wrap");
+    weekEl = document.getElementById("week");
+    viewerEl = document.getElementById("viewer");
+    viewerStage = document.getElementById("viewer-stage");
+    viewerTitle = document.getElementById("viewer-title");
+    document.getElementById("viewer-close").addEventListener("click", closeViewer);
+
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) stopTimers();
+      else startTimers();
+    });
+    window.addEventListener("focus", refreshAll);
+    window.addEventListener("pageshow", function (e) {
+      if (e.persisted) refreshAll();
+    });
+
+    if (!document.hidden) startTimers();
+    else refreshAll();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
 })();
 </script>
 </body>
