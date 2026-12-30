@@ -189,6 +189,8 @@
     <h2>Live stats</h2>
     <div class="row"><span class="label">Wall clock</span><span class="value" id="statClock">—</span></div>
     <div class="row"><span class="label">Page uptime</span><span class="value ok" id="statUptime">—</span></div>
+    <div class="row"><span class="label">Observed seconds</span><span class="value" id="statObservedSec">—</span></div>
+    <div class="row"><span class="label">Suspended (wall − observed)</span><span class="value warn" id="statSuspendedGap">—</span></div>
     <div class="row"><span class="label">JS heap (used / total / limit MB)</span><span class="value" id="statHeap">—</span></div>
     <div class="row"><span class="label">Peak used heap (MB)</span><span class="value" id="statHeapPeak">—</span></div>
     <div class="row"><span class="label">FPS (current / min)</span><span class="value" id="statFps">—</span></div>
@@ -263,7 +265,8 @@
     fps: null,
     heapHistory: [],
     events: [],
-    autoReloadTimer: null
+    autoReloadTimer: null,
+    observedSeconds: 0
   };
 
   function pad2(n) { return n < 10 ? '0' + n : String(n); }
@@ -437,6 +440,7 @@
         state.lastJankMs = Math.round(drift);
         if (drift > state.maxJankMs) state.maxJankMs = Math.round(drift);
         tickExpected = now;
+        state.observedSeconds++;
       } catch (e) { /* noop */ }
     }, 1000);
   } catch (e) { /* noop */ }
@@ -567,6 +571,12 @@
         '  ' + now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()));
 
       safeText($('statUptime'), fmtHMS(Date.now() - loadTime));
+
+      safeText($('statObservedSec'), String(state.observedSeconds));
+      var wallSec = Math.floor((Date.now() - loadTime) / 1000);
+      var suspendedSec = wallSec - state.observedSeconds;
+      if (suspendedSec < 0) suspendedSec = 0;
+      safeText($('statSuspendedGap'), fmtHMS(suspendedSec * 1000));
 
       var heap = readHeapMb();
       if (heap) {
