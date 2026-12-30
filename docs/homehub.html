@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<!-- Mock meal-rotation live view for Samsung Family Hub (Tizen WebKit). Hard-coded DAYS/PEOPLE below; replace with a live server later. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Home Hub — Meals</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{font-size:clamp(18px,2.4vw,28px);-webkit-text-size-adjust:100%}
+body{
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  background:#1c1916;color:#f5f0e8;
+  min-height:100vh;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+  line-height:1.35;
+}
+.wrap{max-width:640px;margin:0 auto}
+.fallback-note{
+  background:#3d3429;color:#ffe8b0;font-size:.75rem;padding:.5rem .75rem;border-radius:8px;margin-bottom:.75rem;text-align:center
+}
+.hero{
+  background:#fff8ef;color:#1a1510;border-radius:16px;padding:1rem 1.1rem 1.15rem;
+  box-shadow:0 4px 24px rgba(0,0,0,.35);margin-bottom:1rem
+}
+.clock{font-variant-numeric:tabular-nums;font-size:2.8rem;font-weight:700;letter-spacing:.04em}
+.date-line{font-size:1.05rem;color:#4a4035;margin:.15rem 0 .65rem}
+.chip-row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.85rem}
+.whose{
+  display:inline-block;padding:.35rem 1rem;border-radius:999px;
+  font-weight:800;font-size:1.15rem;color:#fff;text-transform:uppercase;letter-spacing:.06em
+}
+.act{
+  display:inline-block;padding:.25rem .65rem;border-radius:8px;
+  background:#2a2520;color:#f5c842;font-size:.85rem;font-weight:700
+}
+.meals{display:grid;gap:.65rem}
+.meal{border-left:6px solid #ccc;padding-left:.75rem}
+.meal-lbl{font-size:.7rem;text-transform:uppercase;letter-spacing:.12em;color:#6b5d4f;font-weight:700}
+.meal-txt{font-size:1.35rem;font-weight:600;margin-top:.1rem}
+.meal.miss .meal-txt{color:#8a7d6e;font-style:italic;font-weight:500}
+h2.sec{
+  font-size:.8rem;text-transform:uppercase;letter-spacing:.14em;color:#a89888;
+  margin:0 0 .5rem .15rem
+}
+.recipe-panel{
+  background:#282420;border-radius:14px;padding:.75rem;margin-bottom:1.1rem;
+  border:1px solid #3d362e
+}
+.recipe-viewport{
+  position:relative;width:100%;height:min(52vh,520px);
+  overflow:hidden;border-radius:10px;background:#0f0e0c;touch-action:none
+}
+.recipe-viewport img{
+  position:absolute;left:50%;top:50%;max-width:none;width:100%;
+  transform:translate(-50%,-50%) scale(1);transform-origin:center center;
+  will-change:transform;user-select:none;-webkit-user-drag:none
+}
+.recipe-empty{
+  height:min(28vh,280px);display:flex;align-items:center;justify-content:center;
+  text-align:center;padding:1.5rem;color:#8a8278;font-size:1rem;border-radius:10px;
+  border:2px dashed #4a433c;background:#1f1c18
+}
+.recipe-hint{font-size:.65rem;color:#6e665c;margin-top:.45rem;text-align:center}
+.upnext{background:#252119;border-radius:14px;padding:.65rem .75rem;border:1px solid #3a332a}
+.row{
+  display:flex;align-items:center;gap:.6rem;padding:.55rem .35rem;
+  border-bottom:1px solid #3a332a
+}
+.row:last-child{border-bottom:none}
+.dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.row-main{flex:1;min-width:0}
+.row-day{font-weight:700;font-size:.95rem}
+.row-meal{font-size:.85rem;color:#c9bfb0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+(function () {
+  "use strict";
+
+  const PEOPLE = { Dad:'#E8820E', Ethan:'#E03C31', Cam:'#8B1A4B', Mom:'#2E6DB4', Cooper:'#2E8B57', Hallie:'#F2C200' };
+  const DAYS = [
+    {date:'2026-12-29', person:'Dad', lunch:'Grilled Cheese Sandwiches', dinner:'Tenders', activity:null, recipe:null},
+    {date:'2026-12-30', person:'Hallie', lunch:null, dinner:'Sour Cream Pancakes', activity:'LOL', recipe:'recipes/sour-cream-pancakes.png'},
+    {date:'2026-12-31', person:'Cam', lunch:'Mini Pizzas', dinner:'Fajitas', activity:null, recipe:'recipes/fajitas.png'},
+    {date:'2027-01-01', person:'Mom', lunch:'(placeholder)', dinner:'Soup', activity:null, recipe:null},
+    {date:'2027-01-02', person:'Cam', lunch:'(placeholder)', dinner:'Taco', activity:null, recipe:null},
+    {date:'2027-01-03', person:'Cooper', lunch:'(placeholder)', dinner:'Shredded Beef', activity:null, recipe:null},
+    {date:'2027-01-04', person:'Mom', lunch:'(placeholder)', dinner:'Chicken Pot Pie', activity:null, recipe:null},
+    {date:'2027-01-05', person:'Hallie', lunch:'(placeholder)', dinner:'Spaghetti', activity:null, recipe:null},
+    {date:'2027-01-06', person:'Dad', lunch:'Chicken Salad Sandwiches', dinner:'Tenders', activity:null, recipe:null},
+    {date:'2027-01-07', person:'Hallie', lunch:null, dinner:'Crepes', activity:'OWL', recipe:null}
+  ];
+
+  var clockEl, dateEl, heroInner, recipeSlot, upnextEl;
+  var viewport, recipeImg, zoom = 1, panX = 0, panY = 0;
+  var lastTap = 0;
+  var pinchStartDist = 0, pinchStartZoom = 1;
+
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+
+  function localDateKey(d) {
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+
+  function parseDay(s) {
+    var p = s.split("-");
+    return new Date(+p[0], +p[1] - 1, +p[2]);
+  }
+
+  function fmtWeekdayDate(s) {
+    var d = parseDay(s);
+    var w = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+    var m = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    return w[d.getDay()] + ", " + m[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear();
+  }
+
+  function pickToday() {
+    var todayKey = localDateKey(new Date());
+    var i, j, exact = -1;
+    for (i = 0; i < DAYS.length; i++) {
+      if (DAYS[i].date === todayKey) return { day: DAYS[i], index: i, fallback: false };
+    }
+    for (j = 0; j < DAYS.length; j++) {
+      if (DAYS[j].date >= todayKey) return { day: DAYS[j], index: j, fallback: true };
+    }
+    return { day: DAYS[0], index: 0, fallback: true };
+  }
+
+  function esc(s) {
+    if (s == null) return "";
+    return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
+  }
+
+  function mealHtml(label, text, color) {
+    var miss = !text;
+    return (
+      '<div class="meal' + (miss ? " miss" : "") + '" style="border-color:' + color + '">' +
+      '<div class="meal-lbl">' + label + '</div>' +
+      '<div class="meal-txt">' + (miss ? "—" : esc(text)) + '</div></div>'
+    );
+  }
+
+  function applyImgTransform() {
+    if (!recipeImg) return;
+    recipeImg.style.transform = "translate(calc(-50% + " + panX + "px), calc(-50% + " + panY + "px)) scale(" + zoom + ")";
+  }
+
+  function resetZoom() {
+    zoom = 1; panX = 0; panY = 0;
+    applyImgTransform();
+  }
+
+  function bindRecipeZoom(vp, img) {
+    viewport = vp;
+    recipeImg = img;
+    resetZoom();
+
+    function dist(t0, t1) {
+      var dx = t1.clientX - t0.clientX, dy = t1.clientY - t0.clientY;
+      return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    vp.addEventListener("dblclick", function (e) {
+      e.preventDefault();
+      if (zoom > 1.05) resetZoom();
+      else { zoom = 2.2; applyImgTransform(); }
+    });
+
+    vp.addEventListener("click", function (e) {
+      var now = Date.now();
+      if (now - lastTap < 320) {
+        lastTap = 0;
+        if (zoom > 1.05) resetZoom();
+        else { zoom = 2.2; applyImgTransform(); }
+        e.preventDefault();
+        return;
+      }
+      lastTap = now;
+    });
+
+    var activePan = false, startX = 0, startY = 0, startPanX = 0, startPanY = 0;
+
+    vp.addEventListener("touchstart", function (e) {
+      if (e.touches.length === 2) {
+        pinchStartDist = dist(e.touches[0], e.touches[1]);
+        pinchStartZoom = zoom;
+        activePan = false;
+      } else if (e.touches.length === 1 && zoom > 1) {
+        activePan = true;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        startPanX = panX;
+        startPanY = panY;
+      }
+    }, { passive: true });
+
+    vp.addEventListener("touchmove", function (e) {
+      if (e.touches.length === 2 && pinchStartDist > 0) {
+        var d = dist(e.touches[0], e.touches[1]);
+        zoom = Math.min(4, Math.max(1, pinchStartZoom * (d / pinchStartDist)));
+        if (zoom <= 1.02) { zoom = 1; panX = 0; panY = 0; }
+        applyImgTransform();
+        e.preventDefault();
+      } else if (activePan && e.touches.length === 1) {
+        panX = startPanX + (e.touches[0].clientX - startX);
+        panY = startPanY + (e.touches[0].clientY - startY);
+        applyImgTransform();
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    vp.addEventListener("touchend", function () {
+      if (pinchStartDist && zoom <= 1.02) resetZoom();
+      pinchStartDist = 0;
+      activePan = false;
+    });
+  }
+
+  function renderDayView() {
+    var pick = pickToday();
+    var day = pick.day;
+    var col = PEOPLE[day.person] || "#888";
+
+    var fb = pick.fallback
+      ? '<p class="fallback-note">Today isn\'t on the calendar — showing next scheduled day</p>'
+      : "";
+
+    heroInner.innerHTML =
+      fb +
+      '<div class="clock" id="clock"></div>' +
+      '<div class="date-line">' + esc(fmtWeekdayDate(day.date)) + '</div>' +
+      '<div class="chip-row">' +
+      '<span class="whose" style="background:' + col + '">' + esc(day.person) + '\'s day</span>' +
+      (day.activity ? '<span class="act">' + esc(day.activity) + '</span>' : '') +
+      '</div>' +
+      '<div class="meals">' +
+      mealHtml("Lunch", day.lunch, col) +
+      mealHtml("Dinner", day.dinner, col) +
+      '</div>';
+
+    clockEl = document.getElementById("clock");
+
+    if (day.recipe) {
+      recipeSlot.innerHTML =
+        '<div class="recipe-viewport" id="recipe-vp">' +
+        '<img src="' + esc(day.recipe) + '" alt="Tonight\'s recipe card" id="recipe-img"></div>' +
+        '<p class="recipe-hint">Double-tap or pinch to zoom · drag when zoomed</p>';
+      bindRecipeZoom(document.getElementById("recipe-vp"), document.getElementById("recipe-img"));
+    } else {
+      recipeSlot.innerHTML =
+        '<div class="recipe-empty">No recipe card for tonight</div>';
+      viewport = null;
+      recipeImg = null;
+    }
+
+    var rows = "";
+    var n = 0;
+    var k;
+    for (k = pick.index + 1; k < DAYS.length && n < 4; k++, n++) {
+      var nx = DAYS[k];
+      var c = PEOPLE[nx.person] || "#888";
+      var meals = nx.dinner || "—";
+      if (nx.lunch) meals = nx.lunch + " · " + meals;
+      var wd = parseDay(nx.date);
+      var wshort = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+      rows +=
+        '<div class="row">' +
+        '<span class="dot" style="background:' + c + '"></span>' +
+        '<div class="row-main">' +
+        '<div class="row-day">' + wshort[wd.getDay()] + " · " + esc(nx.date.slice(5)) + '</div>' +
+        '<div class="row-meal">' + esc(meals) + '</div></div></div>';
+    }
+    if (!rows) rows = '<div class="recipe-empty" style="height:auto;border:none;background:transparent">No more days scheduled</div>';
+    upnextEl.innerHTML = rows;
+  }
+
+  function tickClock() {
+    if (!clockEl) return;
+    var d = new Date();
+    clockEl.textContent = pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+
+  function mount() {
+    var app = document.getElementById("app");
+    app.innerHTML =
+      '<section class="hero" id="hero"></section>' +
+      '<h2 class="sec">Tonight\'s recipe</h2>' +
+      '<section class="recipe-panel" id="recipe-panel"><div id="recipe-slot"></div></section>' +
+      '<h2 class="sec">Up next</h2>' +
+      '<section class="upnext" id="upnext"></section>';
+
+    heroInner = document.getElementById("hero");
+    recipeSlot = document.getElementById("recipe-slot");
+    upnextEl = document.getElementById("upnext");
+
+    renderDayView();
+    tickClock();
+    setInterval(tickClock, 1000);
+    setInterval(renderDayView, 60000);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mount);
+  } else {
+    mount();
+  }
+})();
+</script>
+</body>
+</html>
