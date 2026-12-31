@@ -12,6 +12,7 @@
   - Tick jank max drift: spikes = CPU starvation or long GC.
   - FPS min: sustained low FPS = rendering struggle.
   - Reload counter: counts every load; compares to auto-reload strategy.
+  - Persistent section: cross-reload totals (suspended time, active %, peak heap ever).
   - Event log: last errors, visibility, online/offline, reload markers.
 -->
 <html lang="en">
@@ -177,12 +178,26 @@
       color: #64748b;
       text-align: center;
     }
+  #reloadHistory {
+      font-size: 0.62rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #cbd5e1;
+    }
+    #reloadHistory div {
+      padding: 0.1rem 0;
+      border-bottom: 1px dashed #253040;
+    }
+    button.danger {
+      border-color: #b91c1c;
+      background: #450a0a;
+      color: #fecaca;
+    }
   </style>
 </head>
 <body>
   <header>
     <h1>Tizen Browser Stress Test</h1>
-    <p class="sub">Build: 2026-12-30T08:58:00Z — portrait ~1080×1920 target</p>
+    <p class="sub">Build: 2026-12-31T01:23:00Z — portrait ~1080×1920 target</p>
   </header>
 
   <section class="card" aria-label="Live statistics">
@@ -198,6 +213,21 @@
     <div class="row"><span class="label">Long tasks (count / blocking ms)</span><span class="value" id="statLongtask">—</span></div>
     <div class="row"><span class="label">DOM nodes</span><span class="value" id="statDom">—</span></div>
     <div class="row"><span class="label">Reload count / localStorage</span><span class="value" id="statReload">—</span></div>
+  </section>
+
+  <section class="card" aria-label="Persistent across reloads">
+    <h2>Persistent (across reloads)</h2>
+    <div class="row"><span class="label">First seen</span><span class="value" id="persFirstSeen">—</span></div>
+    <div class="row"><span class="label">Tracked for</span><span class="value" id="persTrackedFor">—</span></div>
+    <div class="row"><span class="label">Total reloads</span><span class="value" id="persReloads">—</span></div>
+    <div class="row"><span class="label">Peak used heap ever (MB)</span><span class="value" id="persPeakHeap">—</span></div>
+    <div class="row"><span class="label">Total observed seconds</span><span class="value" id="persObservedSec">—</span></div>
+    <div class="row"><span class="label">Total suspended (wall − observed)</span><span class="value warn" id="persSuspended">—</span></div>
+    <div class="row"><span class="label">Active ratio</span><span class="value ok" id="persActiveRatio">—</span></div>
+    <div class="row"><span class="label">Longest freeze ever</span><span class="value bad" id="persMaxFreeze">—</span></div>
+    <div class="row"><span class="label">Total churn cycles</span><span class="value" id="persChurnTotal">—</span></div>
+    <h2 style="margin-top:0.5rem;font-size:0.72rem;color:#94a3b8">Reload history (last 8)</h2>
+    <div id="reloadHistory"></div>
   </section>
 
   <section class="card">
@@ -223,6 +253,7 @@
       </div>
       <div class="ctrl-row">
         <button type="button" id="btnReset">Reset stats</button>
+        <button type="button" id="btnResetAll" class="danger">Reset ALL (incl. persistent)</button>
       </div>
     </div>
   </section>
@@ -243,11 +274,16 @@
 (function () {
   'use strict';
 
-  var BUILD_MARK = '2026-12-30T08:58:00Z';
+  var BUILD_MARK = '2026-12-31T01:23:00Z';
   var LS_RELOAD_KEY = 'tizenStressReloadCount';
-  var LS_HEAP_LOG_KEY = 'tizenStressHeapAtReload';
+  var LS_PERSIST_KEY = 'tizenStressPersist';
+  var LS_SETTINGS_KEY = 'tizenStressSettings';
+  var LS_RELOAD_HISTORY_KEY = 'tizenStressReloadHistory';
+  var LS_PREFIX = 'tizenStress';
   var SPARK_SAMPLES = 120;
   var EVENT_MAX = 8;
+  var RELOAD_HISTORY_MAX = 200;
+  var RELOAD_HISTORY_SHOW = 8;
 
   var loadTime = Date.now();
   var state = {
@@ -266,8 +302,248 @@
     heapHistory: [],
     events: [],
     autoReloadTimer: null,
-    observedSeconds: 0
+    observedSeconds: 0,
+    flushObservedBaseline: 0,
+    flushChurnBaseline: 0,
+    firstSeenMs: null
   };
+
+  function lsGet(key) {
+    try {
+      if (!state.lsOk || typeof localStorage === 'undefined') return null;
+      return localStorage.getItem(key);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function lsSet(key, val) {
+    try {
+      if (!state.lsOk || typeof localStorage === 'undefined') return false;
+      localStorage.setItem(key, val);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function lsRemove(key) {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.removeItem(key);
+    } catch (e) { /* noop */ }
+  }
+
+  function readPersistBlob() {
+    var defaults = {
+      firstSeen: null,
+      peakHeapEver: null,
+      totalObservedSeconds: 0,
+      maxFreezeMs: 0,
+      totalChurnCycles: 0
+    };
+    try {
+      var raw = lsGet(LS_PERSIST_KEY);
+      if (!raw) return defaults;
+      var o = JSON.parse(raw);
+      if (!o || typeof o !== 'object') return defaults;
+      return {
+        firstSeen: o.firstSeen || null,
+        peakHeapEver: isFinite(o.peakHeapEver) ? o.peakHeapEver : null,
+        totalObservedSeconds: isFinite(o.totalObservedSeconds) ? Math.max(0, o.totalObservedSeconds) : 0,
+        maxFreezeMs: isFinite(o.maxFreezeMs) ? Math.max(0, o.maxFreezeMs) : 0,
+        totalChurnCycles: isFinite(o.totalChurnCycles) ? Math.max(0, o.totalChurnCycles) : 0
+      };
+    } catch (e) {
+      return defaults;
+    }
+  }
+
+  function writePersistBlob(blob) {
+    try {
+      lsSet(LS_PERSIST_KEY, JSON.stringify(blob));
+    } catch (e) { /* noop */ }
+  }
+
+  function readReloadHistory() {
+    try {
+      var raw = lsGet(LS_RELOAD_HISTORY_KEY);
+      if (!raw) return [];
+      var arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function writeReloadHistory(arr) {
+    try {
+      while (arr.length > RELOAD_HISTORY_MAX) arr.shift();
+      lsSet(LS_RELOAD_HISTORY_KEY, JSON.stringify(arr));
+    } catch (e) { /* noop */ }
+  }
+
+  function appendReloadHistoryEntry(loadNumber, usedMb) {
+    try {
+      var arr = readReloadHistory();
+      arr.push({
+        loadTs: Date.now(),
+        loadNumber: loadNumber,
+        usedMb: usedMb == null ? null : Math.round(usedMb * 10) / 10
+      });
+      writeReloadHistory(arr);
+    } catch (e) { /* noop */ }
+  }
+
+  function flushPersistent() {
+    if (!state.lsOk) return;
+    try {
+      var blob = readPersistBlob();
+      if (!blob.firstSeen && state.firstSeenMs) {
+        blob.firstSeen = new Date(state.firstSeenMs).toISOString();
+      }
+      var obsDelta = state.observedSeconds - state.flushObservedBaseline;
+      if (obsDelta > 0) {
+        blob.totalObservedSeconds += obsDelta;
+        state.flushObservedBaseline = state.observedSeconds;
+      }
+      var churnDelta = state.churnCycles - state.flushChurnBaseline;
+      if (churnDelta > 0) {
+        blob.totalChurnCycles += churnDelta;
+        state.flushChurnBaseline = state.churnCycles;
+      }
+      if (state.maxJankMs > blob.maxFreezeMs) blob.maxFreezeMs = state.maxJankMs;
+      var heap = readHeapMb();
+      var peakCand = state.peakHeapMb;
+      if (heap && heap.used > (peakCand || 0)) peakCand = heap.used;
+      if (peakCand != null && (blob.peakHeapEver == null || peakCand > blob.peakHeapEver)) {
+        blob.peakHeapEver = Math.round(peakCand * 10) / 10;
+      }
+      writePersistBlob(blob);
+    } catch (e) { /* noop */ }
+  }
+
+  function saveSettings() {
+    if (!state.lsOk) return;
+    try {
+      var chk = $('chkAutoReload');
+      var inp = $('inpReloadMin');
+      var mins = inp ? parseInt(inp.value, 10) : 30;
+      if (!isFinite(mins) || mins < 1) mins = 30;
+      var payload = {
+        churnOn: state.churnOn,
+        autoReload: !!(chk && chk.checked),
+        reloadMin: mins
+      };
+      lsSet(LS_SETTINGS_KEY, JSON.stringify(payload));
+    } catch (e) { /* noop */ }
+  }
+
+  function loadSettingsAndRestore() {
+    try {
+      var raw = lsGet(LS_SETTINGS_KEY);
+      if (!raw) return;
+      var s = JSON.parse(raw);
+      if (!s || typeof s !== 'object') return;
+      var inp = $('inpReloadMin');
+      if (inp && isFinite(s.reloadMin)) inp.value = String(Math.max(1, s.reloadMin));
+      var chk = $('chkAutoReload');
+      if (chk) chk.checked = !!s.autoReload;
+      if (s.churnOn) setChurn(true, { silent: true });
+      if (s.autoReload) scheduleAutoReload({ silent: true });
+    } catch (e) { /* noop */ }
+  }
+
+  function renderReloadHistory() {
+    var box = $('reloadHistory');
+    if (!box) return;
+    try {
+      box.textContent = '';
+      var arr = readReloadHistory();
+      var start = Math.max(0, arr.length - RELOAD_HISTORY_SHOW);
+      var i;
+      var shown = 0;
+      for (i = arr.length - 1; i >= start; i--) {
+        var entry = arr[i];
+        var d = document.createElement('div');
+        var ts = entry.loadTs ? new Date(entry.loadTs) : null;
+        var tsStr = ts ? ts.toISOString().replace('T', ' ').replace(/\.\d+Z$/, 'Z') : '?';
+        var mb = entry.usedMb != null ? entry.usedMb + ' MB' : 'n/a';
+        d.textContent = '#' + (entry.loadNumber != null ? entry.loadNumber : '?') + ' ' + tsStr + ' — ' + mb;
+        box.appendChild(d);
+        shown++;
+      }
+      if (!shown) {
+        var empty = document.createElement('div');
+        empty.textContent = '(no reload history yet)';
+        box.appendChild(empty);
+      }
+    } catch (e) { /* noop */ }
+  }
+
+  function updatePersistentUI() {
+    try {
+      var blob = readPersistBlob();
+      var firstMs = state.firstSeenMs;
+      if (!firstMs && blob.firstSeen) {
+        try { firstMs = Date.parse(blob.firstSeen); } catch (e2) { firstMs = null; }
+      }
+      safeText($('persFirstSeen'), blob.firstSeen || 'n/a');
+      var trackedMs = firstMs ? Date.now() - firstMs : null;
+      safeText($('persTrackedFor'), trackedMs != null ? fmtHMS(trackedMs) : 'n/a');
+      safeText($('persReloads'), String(state.reloadCount));
+
+      var totalObs = blob.totalObservedSeconds;
+      var sessionObs = state.observedSeconds - state.flushObservedBaseline;
+      if (sessionObs > 0) totalObs += sessionObs;
+
+      safeText($('persPeakHeap'),
+        blob.peakHeapEver != null ? String(blob.peakHeapEver) : 'n/a');
+      safeText($('persObservedSec'), String(Math.floor(totalObs)));
+
+      var suspendedSec = 0;
+      if (trackedMs != null) {
+        suspendedSec = Math.floor(trackedMs / 1000) - Math.floor(totalObs);
+        if (suspendedSec < 0) suspendedSec = 0;
+      }
+      safeText($('persSuspended'), trackedMs != null ? fmtHMS(suspendedSec * 1000) : 'n/a');
+
+      var ratio = 'n/a';
+      if (trackedMs != null && trackedMs > 0) {
+        ratio = ((totalObs * 1000) / trackedMs * 100).toFixed(1) + '%';
+      }
+      safeText($('persActiveRatio'), ratio);
+
+      var maxFreeze = blob.maxFreezeMs;
+      if (state.maxJankMs > maxFreeze) maxFreeze = state.maxJankMs;
+      safeText($('persMaxFreeze'), maxFreeze + ' ms (' + fmtHMS(maxFreeze) + ')');
+
+      var totalChurn = blob.totalChurnCycles;
+      var sessionChurn = state.churnCycles - state.flushChurnBaseline;
+      if (sessionChurn > 0) totalChurn += sessionChurn;
+      safeText($('persChurnTotal'), String(totalChurn));
+
+      renderReloadHistory();
+    } catch (e) { /* noop */ }
+  }
+
+  function resetAllPersistent() {
+    try {
+      if (!window.confirm('Wipe ALL persistent data and reload history? This cannot be undone.')) return;
+      var keys = [];
+      var i;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          for (i = 0; i < localStorage.length; i++) {
+            var k = localStorage.key(i);
+            if (k && k.indexOf(LS_PREFIX) === 0) keys.push(k);
+          }
+          for (i = 0; i < keys.length; i++) lsRemove(keys[i]);
+        }
+      } catch (e2) { /* noop */ }
+      try { location.reload(); } catch (e3) { /* noop */ }
+    } catch (e) { /* noop */ }
+  }
 
   function pad2(n) { return n < 10 ? '0' + n : String(n); }
 
@@ -324,10 +600,31 @@
       localStorage.setItem(testKey, '1');
       localStorage.removeItem(testKey);
       state.lsOk = true;
-      var prev = parseInt(localStorage.getItem(LS_RELOAD_KEY) || '0', 10);
+      var prev = parseInt(lsGet(LS_RELOAD_KEY) || '0', 10);
       if (!isFinite(prev) || prev < 0) prev = 0;
       state.reloadCount = prev + 1;
-      localStorage.setItem(LS_RELOAD_KEY, String(state.reloadCount));
+      lsSet(LS_RELOAD_KEY, String(state.reloadCount));
+
+      var blob = readPersistBlob();
+      if (!blob.firstSeen) {
+        blob.firstSeen = new Date().toISOString();
+        writePersistBlob(blob);
+      }
+      try {
+        state.firstSeenMs = Date.parse(blob.firstSeen);
+        if (!isFinite(state.firstSeenMs)) state.firstSeenMs = Date.now();
+      } catch (eFs) {
+        state.firstSeenMs = Date.now();
+      }
+
+      var heapAtLoad = readHeapMb();
+      var usedMb = heapAtLoad ? heapAtLoad.used : null;
+      appendReloadHistoryEntry(state.reloadCount, usedMb);
+      if (usedMb != null && (blob.peakHeapEver == null || usedMb > blob.peakHeapEver)) {
+        blob.peakHeapEver = Math.round(usedMb * 10) / 10;
+        writePersistBlob(blob);
+      }
+
       logEvent('load #' + state.reloadCount);
     } catch (e) {
       logEvent('localStorage unavailable');
@@ -492,7 +789,8 @@
     } catch (e) { /* noop */ }
   }
 
-  function setChurn(on) {
+  function setChurn(on, opts) {
+    opts = opts || {};
     state.churnOn = !!on;
     var btn = $('btnChurn');
     if (btn) {
@@ -505,19 +803,22 @@
       churnTimer = null;
       if (state.churnOn) {
         churnTimer = setInterval(churnOnce, 250);
-        logEvent('DOM churn enabled');
+        if (!opts.silent) logEvent('DOM churn enabled');
       } else {
         if (churnHost) churnHost.textContent = '';
-        logEvent('DOM churn disabled');
+        if (!opts.silent) logEvent('DOM churn disabled');
       }
+      saveSettings();
     } catch (e) { /* noop */ }
   }
 
   /* Auto reload */
-  function scheduleAutoReload() {
+  function scheduleAutoReload(opts) {
+    opts = opts || {};
     try {
       if (state.autoReloadTimer) clearTimeout(state.autoReloadTimer);
       state.autoReloadTimer = null;
+      saveSettings();
       var chk = $('chkAutoReload');
       if (!chk || !chk.checked) return;
       var inp = $('inpReloadMin');
@@ -526,22 +827,12 @@
       var ms = mins * 60 * 1000;
       state.autoReloadTimer = setTimeout(function () {
         try {
-          var heap = readHeapMb();
-          if (state.lsOk && heap) {
-            var log = [];
-            try {
-              log = JSON.parse(localStorage.getItem(LS_HEAP_LOG_KEY) || '[]');
-              if (!Array.isArray(log)) log = [];
-            } catch (e2) { log = []; }
-            log.push({ t: Date.now(), usedMb: Math.round(heap.used * 10) / 10, reload: state.reloadCount });
-            while (log.length > 20) log.shift();
-            localStorage.setItem(LS_HEAP_LOG_KEY, JSON.stringify(log));
-          }
-          logEvent('auto-reload scheduled (' + mins + ' min)');
+          flushPersistent();
+          logEvent('auto-reload firing (' + mins + ' min)');
         } catch (e) { /* noop */ }
         try { location.reload(); } catch (e3) { /* noop */ }
       }, ms);
-      logEvent('auto-reload in ' + mins + ' min');
+      if (!opts.silent) logEvent('auto-reload in ' + mins + ' min');
     } catch (e) { /* noop */ }
   }
 
@@ -615,6 +906,8 @@
       safeText($('churnCycles'), 'Cycles: ' + state.churnCycles);
 
       drawSparkline();
+      flushPersistent();
+      updatePersistentUI();
     } catch (e) { /* noop */ }
   }
 
@@ -683,6 +976,14 @@
   try {
     document.addEventListener('visibilitychange', function () {
       logEvent('visibility: ' + (document.hidden ? 'hidden' : 'visible'));
+      flushPersistent();
+      updatePersistentUI();
+    });
+  } catch (e) { /* noop */ }
+
+  try {
+    window.addEventListener('pagehide', function () {
+      flushPersistent();
     });
   } catch (e) { /* noop */ }
 
@@ -701,21 +1002,28 @@
     }
     var chk = $('chkAutoReload');
     if (chk) {
-      chk.addEventListener('change', scheduleAutoReload);
+      chk.addEventListener('change', function () { scheduleAutoReload(); });
     }
     var inpMin = $('inpReloadMin');
     if (inpMin) {
-      inpMin.addEventListener('change', scheduleAutoReload);
+      inpMin.addEventListener('change', function () { scheduleAutoReload(); });
+      inpMin.addEventListener('input', function () { saveSettings(); });
     }
     var btnReset = $('btnReset');
     if (btnReset) {
       btnReset.addEventListener('click', resetStats);
     }
+    var btnResetAll = $('btnResetAll');
+    if (btnResetAll) {
+      btnResetAll.addEventListener('click', resetAllPersistent);
+    }
   } catch (e) { /* noop */ }
 
   initLocalStorage();
+  loadSettingsAndRestore();
   bindTouch();
   renderEventLog();
+  updatePersistentUI();
   logEvent('ready build ' + BUILD_MARK);
 
   try {
